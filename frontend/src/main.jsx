@@ -34,6 +34,18 @@ const Form = ({ onSave, children, label, busy }) => (
   </form>)
 
 const date = d => new Date(d).toLocaleDateString('mr-IN')
+function Count({ v }) {
+  const [n, setN] = useState(0), prev = React.useRef(0)
+  useEffect(() => {
+    const from = prev.current, t0 = performance.now(); let id
+    const step = t => {
+      const k = Math.min(1, Math.max(0, (t - t0) / 600)), x = from + (v - from) * (1 - (1 - k) ** 3)
+      prev.current = x; setN(x); if (k < 1) id = requestAnimationFrame(step)
+    }
+    id = requestAnimationFrame(step); return () => cancelAnimationFrame(id)
+  }, [v])
+  return rs(n)
+}
 const Stat = ({ label, value, due }) => <div className="stat"><small>{label}</small><b className={due ? 'due' : ''}>{value}</b></div>
 
 function Items({ items, reload }) {
@@ -85,7 +97,7 @@ function Customers({ customers, reload, open }) {
   const show = c => run(async () => { setSel(c.id); setBills([]); setBills(await api(`/customers/${c.id}/bills`)) })
   return <>{msg}
     <div className="stats"><Stat label="ग्राहक" value={num(customers.length)} />
-      <Stat label="एकूण येणे बाकी" due value={rs(customers.reduce((s, c) => s + Math.max(0, c.balance), 0))} /></div>
+      <Stat label="एकूण येणे बाकी" due value={<Count v={customers.reduce((s, c) => s + Math.max(0, c.balance), 0)} />} /></div>
     <section className="card"><h2>{edit ? 'ग्राहक बदला' : 'नवीन ग्राहक'}</h2>
       <Form key={edit?.id ?? 'new'} busy={busy} label={edit ? 'जतन करा' : 'ग्राहक जोडा'} onSave={save}>
         <input name="name" placeholder="ग्राहकाचे नाव" defaultValue={edit?.name} required />
@@ -123,7 +135,7 @@ function NewBill({ items, customers, reload, open }) {
     </Form>
     <table><tbody>{lines.map((l, n) => <tr key={n}><td>{label(l)}</td><td>{num(l.qty)} {l.unit} × {rs(l.price)}</td><td>{rs(l.qty * l.price)}</td>
       <td><button onClick={() => setLines(lines.filter((_, m) => m !== n))}>काढा</button></td></tr>)}</tbody></table>
-    <h2>एकूण: {rs(total)}</h2>
+    <div className="total"><span>एकूण</span><b><Count v={total} /></b></div>
     <div className="row"><input type="number" min="0" step="0.01" value={paid} onChange={e => setPaid(e.target.value)} placeholder="आत्ता भरलेली रक्कम" />
       <button disabled={busy || !cust || !lines.length} onClick={() => run(async () => {
         const bill = await api('/bills', { customer_id: +cust, paid: +paid, items: lines.map(l => ({ item_id: l.id, qty: l.qty })) })
@@ -194,7 +206,7 @@ function App() {
       <nav>{['बिल', 'बिल इतिहास', 'साहित्य', 'ग्राहक व उधारी'].map(t => <button key={t} className={t === tab ? 'on' : ''} onClick={() => setTab(t)}>{t}</button>)}
         <button onClick={() => sb.auth.signOut()}>बाहेर पडा</button></nav>
       {msg}
-      {tab === 'बिल' ? <NewBill {...props} /> : tab === 'बिल इतिहास' ? <History open={setBill} /> : tab === 'साहित्य' ? <Items {...props} /> : <Customers {...props} />}
+      <div className="page" key={tab}>{tab === 'बिल' ? <NewBill {...props} /> : tab === 'बिल इतिहास' ? <History open={setBill} /> : tab === 'साहित्य' ? <Items {...props} /> : <Customers {...props} />}</div>
     </>}
   </main></>
 }
