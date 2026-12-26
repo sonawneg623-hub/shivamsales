@@ -7,3 +7,10 @@ button{background:#0b5f7a;color:#fff;cursor:pointer}nav button{background:#fff;c
 table{width:100%;border-collapse:collapse;background:#fff}td,th{padding:8px;border-bottom:1px solid #d5e2e5;text-align:left}
 .due{color:#b4451f;font-weight:800}.err{background:#fde8df;padding:10px}
 @media print{header,nav,.noprint{display:none!important}body{background:#fff}}
+header{background:linear-gradient(120deg,#08475c,#0f7f8f);text-align:center}header h1{font-size:30px;font-weight:800}
+nav{justify-content:center;position:sticky;top:0;background:#f3f7f6;z-index:1}nav button{border-radius:20px}
+.card{background:#fff;border:1px solid #d5e2e5;border-radius:12px;padding:12px;margin:10px 0;box-shadow:0 2px 6px #0b5f7a14}
+.card h2{margin:0 0 6px}.item{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.actions{display:flex;gap:6px}button.ghost{background:#fff;color:#0b5f7a}button.danger{background:#fff;color:#b4451f;border-color:#b4451f}
+.stats{display:flex;gap:10px;margin:10px 0}.stat{flex:1;background:#fff;border-left:5px solid #e08a1e;border-radius:8px;padding:10px}.stat b{display:block;font-size:24px}
+.search{width:100%}.scroll{overflow-x:auto}

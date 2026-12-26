@@ -50,7 +50,7 @@ def add_item(x: Item): return sb.table("items").insert(x.model_dump()).execute()
 def edit_item(id: int, x: Item): return sb.table("items").update(x.model_dump()).eq("id", id).execute().data
 
 @app.get("/customers", **api)
-def customers(): return sb.table("customer_balances").select("*").order("name").execute().data
+def customers(): return sb.table("customer_balances").select("*").eq("active", True).order("name").execute().data
 @app.post("/customers", **api)
 def add_customer(x: Customer): return sb.table("customers").insert(x.model_dump()).execute().data
 
@@ -68,3 +68,20 @@ def get_bill(id: int): return sb.table("bills").select("*, customers(*), bill_it
 def history(id: int): return sb.table("bills").select("*").eq("customer_id", id).order("id", desc=True).execute().data
 @app.post("/payments", **api)
 def pay(x: Payment): return sb.table("payments").insert(x.model_dump()).execute().data
+
+@app.put("/customers/{id}", **api)
+def edit_customer(id: int, x: Customer): return sb.table("customers").update(x.model_dump()).eq("id", id).execute().data
+
+@app.delete("/customers/{id}", **api)
+def delete_customer(id: int):
+    c = sb.table("customer_balances").select("balance").eq("id", id).single().execute().data
+    if float(c["balance"]) != 0:
+        raise HTTPException(400, "बाकी शून्य नसल्यामुळे ग्राहक काढता येत नाही")
+    return sb.table("customers").update({"active": False}).eq("id", id).execute().data
+
+@app.delete("/items/{id}", **api)
+def delete_item(id: int): return sb.table("items").update({"active": False}).eq("id", id).execute().data
+
+@app.get("/items/{id}/ledger", **api)
+def ledger(id: int):
+    return sb.table("bill_items").select("*, bills(created_at, customers(name))").eq("item_id", id).order("id", desc=True).execute().data

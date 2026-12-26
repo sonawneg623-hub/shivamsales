@@ -33,41 +33,74 @@ const Form = ({ onSave, children, label, busy }) => (
     {children}<button disabled={busy}>{label}</button>
   </form>)
 
+const date = d => new Date(d).toLocaleDateString('mr-IN')
+const Stat = ({ label, value, due }) => <div className="stat"><small>{label}</small><b className={due ? 'due' : ''}>{value}</b></div>
+
 function Items({ items, reload }) {
   const { run, busy, msg } = useRun()
+  const [edit, setEdit] = useState(null), [led, setLed] = useState(null), [q, setQ] = useState('')
+  const save = (v, f) => run(async () => {
+    await api(edit ? '/items/' + edit.id : '/items', { ...v, price: +v.price }, edit ? 'PUT' : 'POST')
+    f.reset(); setEdit(null); await reload()
+  })
+  const open = i => run(async () => setLed({ item: i, rows: await api(`/items/${i.id}/ledger`) }))
+  if (led) return <section className="card">{msg}
+    <h2>{led.item.name} — खातेवही</h2>
+    <div className="stats"><Stat label="एकूण विक्री" value={`${num(led.rows.reduce((s, r) => s + +r.qty, 0))} ${led.item.unit}`} />
+      <Stat label="विक्री रक्कम" value={rs(led.rows.reduce((s, r) => s + Math.round(r.price * r.qty * 100) / 100, 0))} /></div>
+    <div className="scroll"><table><thead><tr><th>दिनांक</th><th>बिल</th><th>ग्राहक</th><th>प्रमाण</th><th>दर</th><th>रक्कम</th></tr></thead>
+      <tbody>{led.rows.map(r => <tr key={r.id}><td>{date(r.bills.created_at)}</td><td>{num(r.bill_id)}</td><td>{r.bills.customers.name}</td>
+        <td>{num(r.qty)} {r.unit}</td><td>{rs(r.price)}</td><td>{rs(r.price * r.qty)}</td></tr>)}</tbody></table></div>
+    {!led.rows.length && <p>अजून विक्री झालेली नाही.</p>}
+    <button className="noprint" onClick={() => window.print()}>प्रिंट</button> <button className="ghost noprint" onClick={() => setLed(null)}>मागे</button>
+  </section>
   return <>{msg}
-    <Form busy={busy} label="साहित्य जोडा" onSave={(v, f) => run(async () => { await api('/items', { ...v, price: +v.price }); f.reset(); await reload() })}>
-      <input name="name" placeholder="साहित्याचे नाव" required />
-      <select name="category">{['बोअरवेल पंप', 'पाईप', 'ठिबक सिंचन', 'तुषार सिंचन', 'इतर'].map(c => <option key={c}>{c}</option>)}</select>
-      <select name="unit">{['नग', 'मीटर', 'फूट', 'बंडल', 'किलो'].map(c => <option key={c}>{c}</option>)}</select>
-      <input name="price" type="number" step="0.01" min="0" placeholder="किंमत (₹)" required />
-    </Form>
-    <table><tbody>{items.map(i => <tr key={i.id}><td>{i.name}<br /><small>{i.category}</small></td><td>{rs(i.price)} / {i.unit}</td>
-      <td><button disabled={busy} onClick={() => {
-        const p = prompt(i.name + ' — नवीन किंमत (इंग्रजी अंकांत)', i.price)
-        if (p) run(async () => { await api('/items/' + i.id, { ...i, price: +p }, 'PUT'); await reload() })
-      }}>किंमत बदला</button></td></tr>)}</tbody></table></>
+    <section className="card"><h2>{edit ? 'साहित्य बदला' : 'नवीन साहित्य'}</h2>
+      <Form key={edit?.id ?? 'new'} busy={busy} label={edit ? 'जतन करा' : 'साहित्य जोडा'} onSave={save}>
+        <input name="name" placeholder="साहित्याचे नाव" defaultValue={edit?.name} required />
+        <select name="category" defaultValue={edit?.category}>{['बोअरवेल पंप', 'पाईप', 'ठिबक सिंचन', 'तुषार सिंचन', 'इतर'].map(c => <option key={c}>{c}</option>)}</select>
+        <select name="unit" defaultValue={edit?.unit}>{['नग', 'मीटर', 'फूट', 'बंडल', 'किलो'].map(c => <option key={c}>{c}</option>)}</select>
+        <input name="price" type="number" step="0.01" min="0" placeholder="किंमत (₹)" defaultValue={edit?.price} required />
+      </Form>{edit && <button className="ghost" onClick={() => setEdit(null)}>रद्द करा</button>}</section>
+    <input className="search" placeholder="साहित्य शोधा" value={q} onChange={e => setQ(e.target.value)} />
+    {items.filter(i => (i.name + i.category).toLowerCase().includes(q.toLowerCase())).map(i => <div className="card item" key={i.id}>
+      <div><b>{i.name}</b><br /><small>{i.category}</small></div><b>{rs(i.price)} / {i.unit}</b>
+      <div className="actions"><button className="ghost" onClick={() => open(i)}>खातेवही</button>
+        <button className="ghost" onClick={() => { setEdit(i); scrollTo(0, 0) }}>बदला</button>
+        <button className="danger" disabled={busy} onClick={() => confirm(i.name + ' काढायचे?') && run(async () => { await api('/items/' + i.id, null, 'DELETE'); setEdit(null); await reload() })}>काढा</button></div>
+    </div>)}</>
 }
 
 function Customers({ customers, reload, open }) {
   const { run, busy, msg } = useRun()
-  const [sel, setSel] = useState(null), [bills, setBills] = useState([])
+  const [edit, setEdit] = useState(null), [sel, setSel] = useState(null), [bills, setBills] = useState([]), [q, setQ] = useState('')
+  const save = (v, f) => run(async () => {
+    await api(edit ? '/customers/' + edit.id : '/customers', v, edit ? 'PUT' : 'POST')
+    f.reset(); setEdit(null); await reload()
+  })
   const show = c => run(async () => { setSel(c.id); setBills([]); setBills(await api(`/customers/${c.id}/bills`)) })
   return <>{msg}
-    <Form busy={busy} label="ग्राहक जोडा" onSave={(v, f) => run(async () => { await api('/customers', v); f.reset(); await reload() })}>
-      <input name="name" placeholder="ग्राहकाचे नाव" required /><input name="mobile" placeholder="मोबाईल" /><input name="village" placeholder="गाव" />
-    </Form>
-    <p>एकूण येणे बाकी: <span className="due">{rs(customers.reduce((s, c) => s + Math.max(0, c.balance), 0))}</span></p>
-    <table><tbody>{customers.map(c => <React.Fragment key={c.id}>
-      <tr onClick={() => show(c)}><td><button>{c.name}</button> {c.village} {c.mobile}</td><td className="due">{rs(c.balance)}</td></tr>
-      {sel === c.id && <tr><td colSpan="2">
+    <div className="stats"><Stat label="ग्राहक" value={num(customers.length)} />
+      <Stat label="एकूण येणे बाकी" due value={rs(customers.reduce((s, c) => s + Math.max(0, c.balance), 0))} /></div>
+    <section className="card"><h2>{edit ? 'ग्राहक बदला' : 'नवीन ग्राहक'}</h2>
+      <Form key={edit?.id ?? 'new'} busy={busy} label={edit ? 'जतन करा' : 'ग्राहक जोडा'} onSave={save}>
+        <input name="name" placeholder="ग्राहकाचे नाव" defaultValue={edit?.name} required />
+        <input name="mobile" placeholder="मोबाईल" defaultValue={edit?.mobile ?? ''} />
+        <input name="village" placeholder="गाव" defaultValue={edit?.village ?? ''} />
+      </Form>{edit && <button className="ghost" onClick={() => setEdit(null)}>रद्द करा</button>}</section>
+    <input className="search" placeholder="ग्राहक शोधा" value={q} onChange={e => setQ(e.target.value)} />
+    {customers.filter(c => `${c.name} ${c.village} ${c.mobile}`.toLowerCase().includes(q.toLowerCase())).map(c => <div className="card" key={c.id}>
+      <div className="item"><div><b>{c.name}</b><br /><small>{c.village} {c.mobile}</small></div><b className="due">{rs(c.balance)}</b>
+        <div className="actions"><button className="ghost" onClick={() => show(c)}>खाते</button>
+          <button className="ghost" onClick={() => { setEdit(c); scrollTo(0, 0) }}>बदला</button>
+          <button className="danger" disabled={busy} onClick={() => confirm(c.name + ' काढायचे?') && run(async () => { await api('/customers/' + c.id, null, 'DELETE'); setEdit(null); await reload() })}>काढा</button></div></div>
+      {sel === c.id && <>
         <Form busy={busy} label="रक्कम जमा करा" onSave={(v, f) => run(async () => { await api('/payments', { customer_id: c.id, amount: +v.amount }); f.reset(); await reload() })}>
-          <input name="amount" type="number" step="0.01" min="0.01" placeholder="जमा रक्कम" required />
-        </Form>
-        {bills.map(b => <div className="row" key={b.id}><button onClick={() => run(async () => open(await api('/bills/' + b.id)))}>बिल क्र. {num(b.id)}</button>
-          <span>{new Date(b.created_at).toLocaleDateString('mr-IN')} — {rs(b.total)}</span></div>)}
-      </td></tr>}
-    </React.Fragment>)}</tbody></table></>
+          <input name="amount" type="number" step="0.01" min="0.01" placeholder="जमा रक्कम" required /></Form>
+        {bills.map(b => <div className="row" key={b.id}><button className="ghost" onClick={() => run(async () => open(await api('/bills/' + b.id)))}>बिल क्र. {num(b.id)}</button>
+          <span>{date(b.created_at)} — {rs(b.total)}</span></div>)}
+      </>}
+    </div>)}</>
 }
 
 function NewBill({ items, customers, reload, open }) {
@@ -95,7 +128,7 @@ function NewBill({ items, customers, reload, open }) {
 }
 
 const BillView = ({ b, close }) => <>
-  <h2>तुमच्या दुकानाचे नाव</h2>
+  <h2>शिवम सेल्स</h2>
   <p>बिल क्र. {num(b.id)} | दिनांक: {new Date(b.created_at).toLocaleDateString('mr-IN')}<br />ग्राहक: {b.customers.name} {b.customers.village} {b.customers.mobile}</p>
   <table><thead><tr><th>साहित्य</th><th>प्रमाण</th><th>दर</th><th>रक्कम</th></tr></thead>
     <tbody>{b.bill_items.map(l => <tr key={l.id}><td>{l.name}</td><td>{num(l.qty)} {l.unit}</td><td>{rs(l.price)}</td><td>{rs(l.qty * l.price)}</td></tr>)}</tbody></table>
@@ -118,7 +151,7 @@ function App() {
   useEffect(() => { const { data } = sb.auth.onAuthStateChange((_, s) => setSession(s)); return () => data.subscription.unsubscribe() }, [])
   useEffect(() => { if (session) run(reload) }, [session?.user.id])
   const props = { items, customers, reload, open: setBill }
-  return <><header><h1>कृषी साहित्य बिलिंग</h1></header><main>
+  return <><header><h1>शिवम सेल्स</h1><small>बोअरवेल पंप · पाईप · ठिबक सिंचन</small></header><main>
     {!session ? <Login /> : bill ? <BillView b={bill} close={() => setBill(null)} /> : <>
       <nav>{['बिल', 'साहित्य', 'ग्राहक व उधारी'].map(t => <button key={t} className={t === tab ? 'on' : ''} onClick={() => setTab(t)}>{t}</button>)}
         <button onClick={() => sb.auth.signOut()}>बाहेर पडा</button></nav>
