@@ -24,6 +24,9 @@ class Item(BaseModel):
     unit: str
     price: float = Field(ge=0)
     active: bool = True
+    size: str = ""
+    length: str = ""
+    hsn: str = ""
 class Customer(BaseModel):
     name: str = Field(min_length=1)
     mobile: str = ""
@@ -53,6 +56,9 @@ def edit_item(id: int, x: Item): return sb.table("items").update(x.model_dump())
 def customers(): return sb.table("customer_balances").select("*").eq("active", True).order("name").execute().data
 @app.post("/customers", **api)
 def add_customer(x: Customer): return sb.table("customers").insert(x.model_dump()).execute().data
+
+@app.get("/bills", **api)
+def recent(): return sb.table("bills").select("*, customers(*), bill_items(*)").order("id", desc=True).limit(50).execute().data
 
 @app.post("/bills", **api)
 def add_bill(x: Bill):

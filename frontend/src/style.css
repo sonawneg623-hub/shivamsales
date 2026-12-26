@@ -14,3 +14,8 @@ nav{justify-content:center;position:sticky;top:0;background:#f3f7f6;z-index:1}na
 .actions{display:flex;gap:6px}button.ghost{background:#fff;color:#0b5f7a}button.danger{background:#fff;color:#b4451f;border-color:#b4451f}
 .stats{display:flex;gap:10px;margin:10px 0}.stat{flex:1;background:#fff;border-left:5px solid #e08a1e;border-radius:8px;padding:10px}.stat b{display:block;font-size:24px}
 .search{width:100%}.scroll{overflow-x:auto}
+.actions{flex-wrap:wrap}
+.bill{background:#fff;color:#3a0d18;border:2px solid #9d1c3c;padding:10px}.bill h2{color:#9d1c3c;text-align:center;font-size:30px;margin:0}
+.bill .c{text-align:center;margin:2px}.bill .goods{font-size:13px;border-block:1px solid #9d1c3c;padding:4px}
+.bill-top{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}.bill th,.bill td{border:1px solid #9d1c3c;padding:4px 6px}.sign{margin-top:45px}
+@page{size:A5;margin:7mm}@media print{main{padding:0;max-width:none}.bill{font-size:12px}}

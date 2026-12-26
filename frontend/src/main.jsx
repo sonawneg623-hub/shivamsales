@@ -40,12 +40,12 @@ function Items({ items, reload }) {
   const { run, busy, msg } = useRun()
   const [edit, setEdit] = useState(null), [led, setLed] = useState(null), [q, setQ] = useState('')
   const save = (v, f) => run(async () => {
-    await api(edit ? '/items/' + edit.id : '/items', { ...v, price: +v.price }, edit ? 'PUT' : 'POST')
+    await api(edit?.id ? '/items/' + edit.id : '/items', { ...v, price: +v.price }, edit?.id ? 'PUT' : 'POST')
     f.reset(); setEdit(null); await reload()
   })
   const open = i => run(async () => setLed({ item: i, rows: await api(`/items/${i.id}/ledger`) }))
   if (led) return <section className="card">{msg}
-    <h2>{led.item.name} — खातेवही</h2>
+    <h2>{label(led.item)} — खातेवही</h2>
     <div className="stats"><Stat label="एकूण विक्री" value={`${num(led.rows.reduce((s, r) => s + +r.qty, 0))} ${led.item.unit}`} />
       <Stat label="विक्री रक्कम" value={rs(led.rows.reduce((s, r) => s + Math.round(r.price * r.qty * 100) / 100, 0))} /></div>
     <div className="scroll"><table><thead><tr><th>दिनांक</th><th>बिल</th><th>ग्राहक</th><th>प्रमाण</th><th>दर</th><th>रक्कम</th></tr></thead>
@@ -55,19 +55,23 @@ function Items({ items, reload }) {
     <button className="noprint" onClick={() => window.print()}>प्रिंट</button> <button className="ghost noprint" onClick={() => setLed(null)}>मागे</button>
   </section>
   return <>{msg}
-    <section className="card"><h2>{edit ? 'साहित्य बदला' : 'नवीन साहित्य'}</h2>
-      <Form key={edit?.id ?? 'new'} busy={busy} label={edit ? 'जतन करा' : 'साहित्य जोडा'} onSave={save}>
-        <input name="name" placeholder="साहित्याचे नाव" defaultValue={edit?.name} required />
+    <section className="card"><h2>{edit?.id ? 'साहित्य बदला' : edit ? 'नवीन प्रकार (साईज / लांबी)' : 'नवीन साहित्य'}</h2>
+      <Form key={edit ? edit.id ?? 'v' + edit.from : 'new'} busy={busy} label={edit?.id ? 'जतन करा' : 'साहित्य जोडा'} onSave={save}>
+        <input name="name" placeholder="साहित्याचे नाव" defaultValue={edit?.name} required /><Mic />
+        <input name="size" list="sizes" placeholder="साईज (उदा. २५ मिमी / १ इंच)" defaultValue={edit?.size} />
+        <datalist id="sizes">{['२० मिमी (¾″)', '२५ मिमी (१″)', '३२ मिमी (१¼″)', '४० मिमी (१½″)', '५० मिमी (२″)', '६३ मिमी (२½″)', '७५ मिमी (३″)', '९० मिमी (३½″)', '११० मिमी (४″)'].map(x => <option key={x} value={x} />)}</datalist>
+        <input name="length" placeholder="लांबी (उदा. १० फूट)" defaultValue={edit?.length} />
+        <input name="hsn" placeholder="HSN कोड" defaultValue={edit?.hsn} />
         <select name="category" defaultValue={edit?.category}>{['बोअरवेल पंप', 'पाईप', 'ठिबक सिंचन', 'तुषार सिंचन', 'इतर'].map(c => <option key={c}>{c}</option>)}</select>
         <select name="unit" defaultValue={edit?.unit}>{['नग', 'मीटर', 'फूट', 'बंडल', 'किलो'].map(c => <option key={c}>{c}</option>)}</select>
         <input name="price" type="number" step="0.01" min="0" placeholder="किंमत (₹)" defaultValue={edit?.price} required />
       </Form>{edit && <button className="ghost" onClick={() => setEdit(null)}>रद्द करा</button>}</section>
     <input className="search" placeholder="साहित्य शोधा" value={q} onChange={e => setQ(e.target.value)} />
-    {items.filter(i => (i.name + i.category).toLowerCase().includes(q.toLowerCase())).map(i => <div className="card item" key={i.id}>
-      <div><b>{i.name}</b><br /><small>{i.category}</small></div><b>{rs(i.price)} / {i.unit}</b>
-      <div className="actions"><button className="ghost" onClick={() => open(i)}>खातेवही</button>
+    {items.filter(i => (label(i) + i.category).toLowerCase().includes(q.toLowerCase())).map(i => <div className="card item" key={i.id}>
+      <div><b>{label(i)}</b><br /><small>{i.category}</small></div><b>{rs(i.price)} / {i.unit}</b>
+      <div className="actions"><button className="ghost" onClick={() => { setEdit({ ...i, id: undefined, from: i.id, size: '', length: '', price: '' }); scrollTo(0, 0) }}>+ प्रकार</button><button className="ghost" onClick={() => open(i)}>खातेवही</button>
         <button className="ghost" onClick={() => { setEdit(i); scrollTo(0, 0) }}>बदला</button>
-        <button className="danger" disabled={busy} onClick={() => confirm(i.name + ' काढायचे?') && run(async () => { await api('/items/' + i.id, null, 'DELETE'); setEdit(null); await reload() })}>काढा</button></div>
+        <button className="danger" disabled={busy} onClick={() => confirm(label(i) + ' काढायचे?') && run(async () => { await api('/items/' + i.id, null, 'DELETE'); setEdit(null); await reload() })}>काढा</button></div>
     </div>)}</>
 }
 
@@ -114,10 +118,10 @@ function NewBill({ items, customers, reload, open }) {
       const i = items.find(x => x.id === +v.item)
       if (i) { setLines([...lines, { ...i, qty: +v.qty }]); f.reset() }
     }}>
-      <select name="item" required><option value="">साहित्य निवडा</option>{items.map(i => <option key={i.id} value={i.id}>{i.name} — {rs(i.price)}</option>)}</select>
+      <select name="item" required><option value="">साहित्य निवडा</option>{items.map(i => <option key={i.id} value={i.id}>{label(i)} — {rs(i.price)}</option>)}</select>
       <input name="qty" type="number" step="0.01" min="0.01" placeholder="नग / प्रमाण" required />
     </Form>
-    <table><tbody>{lines.map((l, n) => <tr key={n}><td>{l.name}</td><td>{num(l.qty)} {l.unit} × {rs(l.price)}</td><td>{rs(l.qty * l.price)}</td>
+    <table><tbody>{lines.map((l, n) => <tr key={n}><td>{label(l)}</td><td>{num(l.qty)} {l.unit} × {rs(l.price)}</td><td>{rs(l.qty * l.price)}</td>
       <td><button onClick={() => setLines(lines.filter((_, m) => m !== n))}>काढा</button></td></tr>)}</tbody></table>
     <h2>एकूण: {rs(total)}</h2>
     <div className="row"><input type="number" min="0" step="0.01" value={paid} onChange={e => setPaid(e.target.value)} placeholder="आत्ता भरलेली रक्कम" />
@@ -128,12 +132,46 @@ function NewBill({ items, customers, reload, open }) {
 }
 
 const BillView = ({ b, close }) => <>
-  <h2>शिवम सेल्स</h2>
-  <p>बिल क्र. {num(b.id)} | दिनांक: {new Date(b.created_at).toLocaleDateString('mr-IN')}<br />ग्राहक: {b.customers.name} {b.customers.village} {b.customers.mobile}</p>
-  <table><thead><tr><th>साहित्य</th><th>प्रमाण</th><th>दर</th><th>रक्कम</th></tr></thead>
-    <tbody>{b.bill_items.map(l => <tr key={l.id}><td>{l.name}</td><td>{num(l.qty)} {l.unit}</td><td>{rs(l.price)}</td><td>{rs(l.qty * l.price)}</td></tr>)}</tbody></table>
-  <p>एकूण: <b>{rs(b.total)}</b><br />बिल करताना भरले: {rs(b.paid)}<br />या बिलाची उधारी: <b className="due">{rs(b.total - b.paid)}</b></p>
-  <div className="row noprint"><button onClick={() => window.print()}>प्रिंट / PDF</button><button onClick={close}>मागे</button></div></>
+  <div className="bill">
+    <div className="bill-top"><span>GSTN : 27AHUPM7230K1ZQ</span><span>॥ श्री गणेशा ॥</span><span>मो. ९८२२९७४५७५</span></div>
+    <h2>शिवंम सेल्स ॲण्ड सर्व्हिसेस</h2>
+    <p className="c">संभाजीनगर रोड, मुकींदपूर (नेवासा फाटा) ता. नेवासा, जि. अहिल्यानगर</p>
+    <p className="c goods">पारस पी.व्ही.सी. पाईप, जी.आय. पाईप, आर.सी.सी. पाईप, क्रॉम्प्टन सबमर्शिबल पंप, मोनोब्लॉक, ओपनवेल, मोटार, स्लुस वॉल, जनरेटर, सोना ठिबक सिंचन व सर्व प्रकारचे मशिनरीचे ठोक व किरकोळ विक्रेते</p>
+    <div className="bill-top"><span>बिल क्र. <b>{num(b.id)}</b></span><span>दिनांक : {date(b.created_at)}</span></div>
+    <p>श्री. {b.customers.name} {b.customers.village} {b.customers.mobile && '| मो. ' + b.customers.mobile}</p>
+    <table><thead><tr><th>अ.नं.</th><th>मालाचा तपशील</th><th>HSN</th><th>नग</th><th>दर</th><th>रक्कम</th></tr></thead>
+      <tbody>{b.bill_items.map((l, n) => <tr key={l.id}><td>{num(n + 1)}</td><td>{l.name}</td><td>{l.hsn}</td><td>{num(l.qty)} {l.unit}</td><td>{rs(l.price)}</td><td>{rs(l.price * l.qty)}</td></tr>)}</tbody>
+      <tfoot>{[['एकूण', b.total], ['जमा', b.paid], ['बाकी', b.total - b.paid]].map(([k, v]) => <tr key={k}><th colSpan="5">{k}</th><th>{rs(v)}</th></tr>)}</tfoot></table>
+    <p>अक्षरी रुपये : ______________________________</p>
+    <div className="bill-top sign"><span>माल घेणाऱ्याची सही</span><span>शिवंम सेल्स ॲण्ड सर्व्हिसेस करिता</span></div>
+  </div>
+  <div className="row noprint"><button onClick={() => window.print()}>प्रिंट / PDF</button><button className="ghost" onClick={close}>मागे</button></div></>
+
+function History({ open }) {
+  const { run, busy, msg } = useRun()
+  const [bills, setBills] = useState([])
+  useEffect(() => { run(async () => setBills(await api('/bills'))) }, [])
+  return <>{msg}<h2>अलीकडील बिले</h2>{busy && <p>लोड होत आहे…</p>}
+    {bills.map(b => <div className="card item" key={b.id}>
+      <div><b>{b.customers.name}</b><br /><small>बिल क्र. {num(b.id)} · {date(b.created_at)}</small></div>
+      <div><b>{rs(b.total)}</b><br /><small className="due">उधारी {rs(b.total - b.paid)}</small></div>
+      <button className="ghost" onClick={() => open(b)}>पहा</button></div>)}</>
+}
+
+function Mic() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition
+  const [on, setOn] = useState(false)
+  if (!SR) return null
+  return <button type="button" className="ghost" disabled={on} onClick={e => {
+    const input = e.currentTarget.form.elements.name, r = new SR()
+    r.lang = 'mr-IN'
+    r.onresult = ev => { input.value = ev.results[0][0].transcript.replace(/\.$/, '') }
+    r.onerror = () => alert('आवाज ओळखता आला नाही. मायक्रोफोनला परवानगी द्या व पुन्हा बोला')
+    r.onend = () => setOn(false)
+    setOn(true); r.start()
+  }}>{on ? 'ऐकत आहे…' : '🎤 बोला'}</button>
+}
+const label = i => [i.name, i.size, i.length].filter(Boolean).join(' ')
 
 function Login() {
   const { run, busy, msg } = useRun()
@@ -153,10 +191,10 @@ function App() {
   const props = { items, customers, reload, open: setBill }
   return <><header><h1>शिवम सेल्स</h1><small>बोअरवेल पंप · पाईप · ठिबक सिंचन</small></header><main>
     {!session ? <Login /> : bill ? <BillView b={bill} close={() => setBill(null)} /> : <>
-      <nav>{['बिल', 'साहित्य', 'ग्राहक व उधारी'].map(t => <button key={t} className={t === tab ? 'on' : ''} onClick={() => setTab(t)}>{t}</button>)}
+      <nav>{['बिल', 'बिल इतिहास', 'साहित्य', 'ग्राहक व उधारी'].map(t => <button key={t} className={t === tab ? 'on' : ''} onClick={() => setTab(t)}>{t}</button>)}
         <button onClick={() => sb.auth.signOut()}>बाहेर पडा</button></nav>
       {msg}
-      {tab === 'बिल' ? <NewBill {...props} /> : tab === 'साहित्य' ? <Items {...props} /> : <Customers {...props} />}
+      {tab === 'बिल' ? <NewBill {...props} /> : tab === 'बिल इतिहास' ? <History open={setBill} /> : tab === 'साहित्य' ? <Items {...props} /> : <Customers {...props} />}
     </>}
   </main></>
 }
