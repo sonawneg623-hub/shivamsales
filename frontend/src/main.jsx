@@ -1,0 +1,130 @@
+import React, { useEffect, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import { createClient } from '@supabase/supabase-js'
+import './style.css'
+
+const env = import.meta.env
+const sb = createClient(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_ANON_KEY)
+const rs = n => '₹' + Number(n).toLocaleString('mr-IN', { maximumFractionDigits: 2 })
+const num = n => Number(n).toLocaleString('mr-IN')
+
+async function api(path, body, method = body ? 'POST' : 'GET') {
+  const { data } = await sb.auth.getSession()
+  const r = await fetch(env.VITE_API_URL + path, { method, body: body && JSON.stringify(body),
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + data.session?.access_token } })
+  if (!r.ok) {
+    const e = await r.json().catch(() => ({}))
+    throw new Error(typeof e.detail === 'string' ? e.detail : 'माहिती तपासा आणि पुन्हा प्रयत्न करा')
+  }
+  return r.json()
+}
+// runs an action once, shows errors in Marathi
+function useRun() {
+  const [err, setErr] = useState(''), [busy, setBusy] = useState(false)
+  const run = async fn => {
+    setBusy(true); setErr('')
+    try { await fn() } catch (e) { setErr(e instanceof TypeError ? 'सर्व्हरशी संपर्क होत नाही. थोड्या वेळाने प्रयत्न करा' : e.message) }
+    setBusy(false)
+  }
+  return { run, busy, msg: err && <p className="err noprint">{err}</p> }
+}
+const Form = ({ onSave, children, label, busy }) => (
+  <form className="row" onSubmit={e => { e.preventDefault(); onSave(Object.fromEntries(new FormData(e.target)), e.target) }}>
+    {children}<button disabled={busy}>{label}</button>
+  </form>)
+
+function Items({ items, reload }) {
+  const { run, busy, msg } = useRun()
+  return <>{msg}
+    <Form busy={busy} label="साहित्य जोडा" onSave={(v, f) => run(async () => { await api('/items', { ...v, price: +v.price }); f.reset(); await reload() })}>
+      <input name="name" placeholder="साहित्याचे नाव" required />
+      <select name="category">{['बोअरवेल पंप', 'पाईप', 'ठिबक सिंचन', 'तुषार सिंचन', 'इतर'].map(c => <option key={c}>{c}</option>)}</select>
+      <select name="unit">{['नग', 'मीटर', 'फूट', 'बंडल', 'किलो'].map(c => <option key={c}>{c}</option>)}</select>
+      <input name="price" type="number" step="0.01" min="0" placeholder="किंमत (₹)" required />
+    </Form>
+    <table><tbody>{items.map(i => <tr key={i.id}><td>{i.name}<br /><small>{i.category}</small></td><td>{rs(i.price)} / {i.unit}</td>
+      <td><button disabled={busy} onClick={() => {
+        const p = prompt(i.name + ' — नवीन किंमत (इंग्रजी अंकांत)', i.price)
+        if (p) run(async () => { await api('/items/' + i.id, { ...i, price: +p }, 'PUT'); await reload() })
+      }}>किंमत बदला</button></td></tr>)}</tbody></table></>
+}
+
+function Customers({ customers, reload, open }) {
+  const { run, busy, msg } = useRun()
+  const [sel, setSel] = useState(null), [bills, setBills] = useState([])
+  const show = c => run(async () => { setSel(c.id); setBills([]); setBills(await api(`/customers/${c.id}/bills`)) })
+  return <>{msg}
+    <Form busy={busy} label="ग्राहक जोडा" onSave={(v, f) => run(async () => { await api('/customers', v); f.reset(); await reload() })}>
+      <input name="name" placeholder="ग्राहकाचे नाव" required /><input name="mobile" placeholder="मोबाईल" /><input name="village" placeholder="गाव" />
+    </Form>
+    <p>एकूण येणे बाकी: <span className="due">{rs(customers.reduce((s, c) => s + Math.max(0, c.balance), 0))}</span></p>
+    <table><tbody>{customers.map(c => <React.Fragment key={c.id}>
+      <tr onClick={() => show(c)}><td><button>{c.name}</button> {c.village} {c.mobile}</td><td className="due">{rs(c.balance)}</td></tr>
+      {sel === c.id && <tr><td colSpan="2">
+        <Form busy={busy} label="रक्कम जमा करा" onSave={(v, f) => run(async () => { await api('/payments', { customer_id: c.id, amount: +v.amount }); f.reset(); await reload() })}>
+          <input name="amount" type="number" step="0.01" min="0.01" placeholder="जमा रक्कम" required />
+        </Form>
+        {bills.map(b => <div className="row" key={b.id}><button onClick={() => run(async () => open(await api('/bills/' + b.id)))}>बिल क्र. {num(b.id)}</button>
+          <span>{new Date(b.created_at).toLocaleDateString('mr-IN')} — {rs(b.total)}</span></div>)}
+      </td></tr>}
+    </React.Fragment>)}</tbody></table></>
+}
+
+function NewBill({ items, customers, reload, open }) {
+  const { run, busy, msg } = useRun()
+  const [cust, setCust] = useState(''), [lines, setLines] = useState([]), [paid, setPaid] = useState('')
+  const total = lines.reduce((s, l) => s + Math.round(l.price * l.qty * 100) / 100, 0)
+  return <>{msg}
+    <div className="row"><select value={cust} onChange={e => setCust(e.target.value)}><option value="">ग्राहक निवडा</option>
+      {customers.map(c => <option key={c.id} value={c.id}>{c.name} {c.village}</option>)}</select></div>
+    <Form label="बिलात जोडा" onSave={(v, f) => {
+      const i = items.find(x => x.id === +v.item)
+      if (i) { setLines([...lines, { ...i, qty: +v.qty }]); f.reset() }
+    }}>
+      <select name="item" required><option value="">साहित्य निवडा</option>{items.map(i => <option key={i.id} value={i.id}>{i.name} — {rs(i.price)}</option>)}</select>
+      <input name="qty" type="number" step="0.01" min="0.01" placeholder="नग / प्रमाण" required />
+    </Form>
+    <table><tbody>{lines.map((l, n) => <tr key={n}><td>{l.name}</td><td>{num(l.qty)} {l.unit} × {rs(l.price)}</td><td>{rs(l.qty * l.price)}</td>
+      <td><button onClick={() => setLines(lines.filter((_, m) => m !== n))}>काढा</button></td></tr>)}</tbody></table>
+    <h2>एकूण: {rs(total)}</h2>
+    <div className="row"><input type="number" min="0" step="0.01" value={paid} onChange={e => setPaid(e.target.value)} placeholder="आत्ता भरलेली रक्कम" />
+      <button disabled={busy || !cust || !lines.length} onClick={() => run(async () => {
+        const bill = await api('/bills', { customer_id: +cust, paid: +paid, items: lines.map(l => ({ item_id: l.id, qty: l.qty })) })
+        open(bill); await reload()
+      })}>बिल तयार करा</button></div></>
+}
+
+const BillView = ({ b, close }) => <>
+  <h2>तुमच्या दुकानाचे नाव</h2>
+  <p>बिल क्र. {num(b.id)} | दिनांक: {new Date(b.created_at).toLocaleDateString('mr-IN')}<br />ग्राहक: {b.customers.name} {b.customers.village} {b.customers.mobile}</p>
+  <table><thead><tr><th>साहित्य</th><th>प्रमाण</th><th>दर</th><th>रक्कम</th></tr></thead>
+    <tbody>{b.bill_items.map(l => <tr key={l.id}><td>{l.name}</td><td>{num(l.qty)} {l.unit}</td><td>{rs(l.price)}</td><td>{rs(l.qty * l.price)}</td></tr>)}</tbody></table>
+  <p>एकूण: <b>{rs(b.total)}</b><br />बिल करताना भरले: {rs(b.paid)}<br />या बिलाची उधारी: <b className="due">{rs(b.total - b.paid)}</b></p>
+  <div className="row noprint"><button onClick={() => window.print()}>प्रिंट / PDF</button><button onClick={close}>मागे</button></div></>
+
+function Login() {
+  const { run, busy, msg } = useRun()
+  return <>{msg}<Form busy={busy} label="लॉगिन करा" onSave={v => run(async () => {
+    const { error } = await sb.auth.signInWithPassword(v)
+    if (error) throw new Error('ईमेल किंवा पासवर्ड चुकीचा आहे')
+  })}><input name="email" type="email" placeholder="ईमेल" required /><input name="password" type="password" placeholder="पासवर्ड" required /></Form></>
+}
+
+function App() {
+  const [session, setSession] = useState(null), [tab, setTab] = useState('बिल'), [bill, setBill] = useState(null)
+  const [items, setItems] = useState([]), [customers, setCustomers] = useState([])
+  const { run, msg } = useRun()
+  const reload = async () => { const [i, c] = await Promise.all([api('/items'), api('/customers')]); setItems(i); setCustomers(c) }
+  useEffect(() => { const { data } = sb.auth.onAuthStateChange((_, s) => setSession(s)); return () => data.subscription.unsubscribe() }, [])
+  useEffect(() => { if (session) run(reload) }, [session?.user.id])
+  const props = { items, customers, reload, open: setBill }
+  return <><header><h1>कृषी साहित्य बिलिंग</h1></header><main>
+    {!session ? <Login /> : bill ? <BillView b={bill} close={() => setBill(null)} /> : <>
+      <nav>{['बिल', 'साहित्य', 'ग्राहक व उधारी'].map(t => <button key={t} className={t === tab ? 'on' : ''} onClick={() => setTab(t)}>{t}</button>)}
+        <button onClick={() => sb.auth.signOut()}>बाहेर पडा</button></nav>
+      {msg}
+      {tab === 'बिल' ? <NewBill {...props} /> : tab === 'साहित्य' ? <Items {...props} /> : <Customers {...props} />}
+    </>}
+  </main></>
+}
+createRoot(document.getElementById('root')).render(<App />)
