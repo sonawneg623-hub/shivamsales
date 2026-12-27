@@ -92,6 +92,23 @@ function Items({ items, reload }) {
     </div>)}</>
 }
 
+function StockRegister({ items, reload }) {
+  const { run, busy, msg } = useRun()
+  const [q, setQ] = useState(''), [only, setOnly] = useState(false)
+  const list = items.filter(i => label(i).toLowerCase().includes(q.toLowerCase()) && (!only || i.stock <= 0))
+  return <>{msg}<h2>दुकानातील साठा</h2>
+    <div className="stats"><Stat label="एकूण साहित्य" value={num(items.length)} /><Stat label="संपलेले" due value={num(items.filter(i => i.stock <= 0).length)} />
+      <Stat label="साठ्याची विक्री किंमत" value={<Count v={items.reduce((s, i) => s + i.stock * i.price, 0)} />} /></div>
+    <div className="row noprint"><input placeholder="साहित्य शोधा" value={q} onChange={e => setQ(e.target.value)} />
+      <button className="ghost" onClick={() => setOnly(!only)}>{only ? 'सर्व दाखवा' : 'फक्त संपलेले'}</button><button className="ghost" onClick={() => window.print()}>प्रिंट</button></div>
+    <section className="card">{list.map(i => <div className="stock" key={i.id}>
+      <div><b>{label(i)}</b><br /><small>{i.category}</small></div>
+      <span className={'badge ' + (i.stock > 0 ? 'ok' : 'no')}>{i.stock > 0 ? `${num(i.stock)} ${i.unit}` : 'उपलब्ध नाही'}</span>
+      <form className="noprint" onSubmit={e => { e.preventDefault(); const f = e.target; run(async () => { await api(`/items/${i.id}/stock`, { qty: +f.qty.value }); f.reset(); await reload() }) }}>
+        <input name="qty" type="number" step="0.01" placeholder="आवक" required /><button disabled={busy}>जमा</button></form>
+    </div>)}{!list.length && <p>साहित्य सापडले नाही.</p>}</section></>
+}
+
 function Customers({ customers, reload, open }) {
   const { run, busy, msg } = useRun()
   const [edit, setEdit] = useState(null), [sel, setSel] = useState(null), [bills, setBills] = useState([]), [q, setQ] = useState('')
@@ -212,12 +229,12 @@ function App() {
   useEffect(() => { const { data } = sb.auth.onAuthStateChange((_, s) => setSession(s)); return () => data.subscription.unsubscribe() }, [])
   useEffect(() => { if (session) run(reload) }, [session?.user.id])
   const props = { items, customers, reload, open: setBill }
-  return <><header><span className="crop">🌾</span><h1>शिवम सेल्स</h1><span className="crop">🌾</span><small>बोअरवेल पंप · पाईप · ठिबक सिंचन</small></header><main>
+  return <><header><h1>शिवम सेल्स</h1><small>बोअरवेल पंप · पाईप · ठिबक सिंचन</small></header><main>
     {!session ? <Login /> : bill ? <BillView b={bill} close={() => setBill(null)} /> : <>
-      <nav>{['बिल', 'बिल इतिहास', 'साहित्य', 'ग्राहक व उधारी'].map(t => <button key={t} className={t === tab ? 'on' : ''} onClick={() => setTab(t)}><i>{{ 'बिल': '🧾', 'बिल इतिहास': '🕘', 'साहित्य': '🚜', 'ग्राहक व उधारी': '👨‍🌾' }[t]}</i> {t}</button>)}
+      <nav>{['बिल', 'बिल इतिहास', 'साठा', 'साहित्य', 'ग्राहक व उधारी'].map(t => <button key={t} className={t === tab ? 'on' : ''} onClick={() => setTab(t)}><svg viewBox="0 0 24 24"><path d={{ 'बिल': 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6', 'बिल इतिहास': 'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0', 'साठा': 'M3 8l9-5 9 5v9l-9 5-9-5zM3 8l9 5 9-5M12 13v9', 'साहित्य': 'M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z', 'ग्राहक व उधारी': 'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21c1-5 15-5 16 0' }[t]} /></svg> {t}</button>)}
         <button onClick={() => sb.auth.signOut()}>बाहेर पडा</button></nav>
       {msg}
-      <div className="page" key={tab}>{tab === 'बिल' ? <NewBill {...props} /> : tab === 'बिल इतिहास' ? <History open={setBill} /> : tab === 'साहित्य' ? <Items {...props} /> : <Customers {...props} />}</div>
+      <div className="page" key={tab}>{tab === 'बिल' ? <NewBill {...props} /> : tab === 'बिल इतिहास' ? <History open={setBill} /> : tab === 'साठा' ? <StockRegister {...props} /> : tab === 'साहित्य' ? <Items {...props} /> : <Customers {...props} />}</div>
     </>}
   </main></>
 }
