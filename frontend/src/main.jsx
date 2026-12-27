@@ -16,8 +16,16 @@ async function api(path, body, method = body ? 'POST' : 'GET') {
     const e = await r.json().catch(() => ({}))
     throw new Error(typeof e.detail === 'string' ? e.detail : 'माहिती तपासा आणि पुन्हा प्रयत्न करा')
   }
+  if (method !== 'GET') toast(method === 'DELETE' ? 'काढले ✓' : 'जतन झाले ✓')
   return r.json()
 }
+// small "saved" popup and a ripple on every button press
+function toast(text) {
+  const el = Object.assign(document.createElement('div'), { className: 'toast', textContent: text, role: 'status' })
+  document.body.append(el); setTimeout(() => el.remove(), 2000)
+}
+addEventListener('pointerdown', e => e.target.closest?.('button')?.animate(
+  [{ boxShadow: '0 0 0 0 #c99a3bcc' }, { boxShadow: '0 0 0 16px #c99a3b00' }], 500))
 // runs an action once, shows errors in Marathi
 function useRun() {
   const [err, setErr] = useState(''), [busy, setBusy] = useState(false)
@@ -358,10 +366,13 @@ const label = i => [i.name, i.company, i.size, i.length, i.grade, i.hp && i.hp +
 
 function Login() {
   const { run, busy, msg } = useRun()
-  return <>{msg}<Form busy={busy} label="लॉगिन करा" onSave={v => run(async () => {
+  return <div className="login">
+    <div className="scene" aria-hidden="true">{[...Array(9)].map((_, n) => <i key={n} style={{ left: 6 + n * 11 + '%', animationDelay: (n * 37 % 20) / 10 + 's' }} />)}
+      <b>नमस्कार 🙏</b><p>पाणी, पाईप आणि पंप — दुकानाचा सगळा हिशेब एका ठिकाणी</p><div>{[0, 1, 2, 3, 4, 5, 6].map(n => <span key={n} style={{ animationDelay: n / 4 + 's' }}>🌾</span>)}</div></div>
+    <section>{msg}<h2>लॉगिन</h2><Form busy={busy} label="लॉगिन करा" onSave={v => run(async () => {
     const { error } = await sb.auth.signInWithPassword(v)
     if (error) throw new Error('ईमेल किंवा पासवर्ड चुकीचा आहे')
-  })}><input name="email" type="email" placeholder="ईमेल" required /><input name="password" type="password" placeholder="पासवर्ड" required /></Form></>
+  })}><input name="email" type="email" placeholder="ईमेल" required /><input name="password" type="password" placeholder="पासवर्ड" required /></Form></section></div>
 }
 
 function App() {

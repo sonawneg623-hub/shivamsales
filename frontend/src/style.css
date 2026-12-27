@@ -38,3 +38,20 @@ table{width:100%;border-collapse:collapse;background:#fff}td,th{padding:10px;bor
 .chips .chip.on{background:var(--deep);color:#f3dca2}.chip.on small{color:inherit}
 summary{cursor:pointer;font-weight:600;color:var(--green)}
 .variant{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;border-top:1px solid var(--line);padding:10px 0;margin-top:10px}
+
+main>form.row>input,.login form>input{flex:none;height:52px;width:100%}
+.login{display:grid;grid-template-columns:1.1fr 1fr;border-radius:24px;overflow:hidden;background:#fff;box-shadow:0 24px 60px #0f2e1f33;animation:rise .6s both}
+.login section{padding:32px}.login form{flex-direction:column}
+.scene{position:relative;overflow:hidden;min-height:340px;padding:32px 24px;color:#fff;background:radial-gradient(circle at 80% 18%,#ffd66b 0 26px,#ffd66b33 27px 52px,transparent 53px),linear-gradient(#14523a,#2f7a3d)}
+.scene b{font:400 32px 'Tiro Devanagari Marathi',serif;color:#f3dca2}.scene i{position:absolute;top:-16px;width:8px;height:12px;border-radius:50% 50% 50% 50%/65% 65% 35% 35%;background:#9fe3f0;animation:drop 2.4s ease-in infinite}
+.scene div{position:absolute;bottom:0;left:0;right:0;display:flex;justify-content:space-around;font-size:40px;background:#6b4a26}.scene span{transform-origin:bottom;animation:sway 2.6s ease-in-out infinite;margin-top:-22px}
+header{background-size:160% 160%;animation:sky 10s ease-in-out infinite alternate}header h1{animation:rise .7s both}
+.card,.stat{position:relative;transition:transform .25s,box-shadow .25s}.card:hover,.stat:hover{transform:translateY(-4px);box-shadow:0 20px 44px #0f2e1f26}
+.variant,.stock,tbody tr{transition:background .2s,padding .2s}.variant:hover,.stock:hover,tbody tr:hover{background:#f4f8ee;padding-left:8px}
+input:hover,select:hover{border-color:var(--gold)}nav button:hover svg{animation:hop .5s}
+.chip:active,button:active{transform:scale(.93)}
+.toast{position:fixed;left:50%;bottom:110px;translate:-50% 0;z-index:20;padding:12px 24px;border-radius:30px;background:var(--deep);color:#f3dca2;font-weight:600;animation:rise .3s,fade .4s 1.6s forwards}
+@keyframes drop{to{transform:translateY(330px);opacity:0}}@keyframes sway{50%{transform:rotate(12deg)}}@keyframes sky{to{background-position:100% 100%}}
+@keyframes hop{50%{transform:translateY(-6px)}}@keyframes fade{to{opacity:0}}
+@media(max-width:600px){.login{grid-template-columns:1fr}.scene{min-height:230px}}
+@media print{.toast{display:none}}

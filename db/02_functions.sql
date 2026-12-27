@@ -1,12 +1,26 @@
-alter table items add column if not exists alt_price numeric(12,2) not null default 0;
+drop view if exists customer_balances;
+create view customer_balances with (security_invoker=true) as
+select c.*, coalesce((select sum(total-paid) from bills where customer_id=c.id),0)
+ - coalesce((select sum(amount) from payments where customer_id=c.id),0) as balance
+from customers c;
 
+create or replace function item_label(i items) returns text language sql stable as $$
+  select concat_ws(' ', i.name, nullif(i.company,''), nullif(i.size,''), nullif(i.length,''), nullif(i.grade,''),
+    nullif(i.hp,'') || ' HP', nullif(i.stage,'') || ' स्टेज') $$;
+
+create or replace function add_stock(p_item bigint, p_qty numeric) returns void language plpgsql as $$
+begin
+  update items set stock=stock+p_qty where id=p_item and active;
+  insert into stock_entries(item_id,qty) values(p_item,p_qty);
+end $$;
+
+drop function if exists create_bill(bigint,numeric,jsonb);
 create or replace function create_bill(p_customer bigint, p_paid numeric, p_items jsonb,
   p_discount numeric default 0, p_percent boolean default false) returns bigint language plpgsql as $$
 declare b bigint; s numeric; raw numeric; d numeric; g numeric; t numeric; r record;
 begin
   insert into bills(customer_id) select id from customers where id=p_customer and active returning id into b;
   if b is null then raise exception 'invalid bill'; end if;
-  -- f = how many stock units one sold unit uses, rate = price for that sale unit
   create temp table l on commit drop as
     select i.id, x.qty, coalesce(nullif(x.mode,''),i.unit) mode, i.hsn, i.gst, item_label(i) label,
       case when coalesce(nullif(x.mode,''),i.unit)=i.unit then 1
@@ -34,4 +48,3 @@ begin
   update bills set total=t, sgst=g, cgst=g, discount=d, paid=p_paid where id=b;
   return b;
 end $$;
-notify pgrst, 'reload schema';
