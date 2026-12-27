@@ -39,12 +39,6 @@ table{width:100%;border-collapse:collapse;background:#fff}td,th{padding:10px;bor
 summary{cursor:pointer;font-weight:600;color:var(--green)}
 .variant{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;border-top:1px solid var(--line);padding:10px 0;margin-top:10px}
 
-main>form.row>input,.login form>input{flex:none;height:52px;width:100%}
-.login{display:grid;grid-template-columns:1.1fr 1fr;border-radius:24px;overflow:hidden;background:#fff;box-shadow:0 24px 60px #0f2e1f33;animation:rise .6s both}
-.login section{padding:32px}.login form{flex-direction:column}
-.scene{position:relative;overflow:hidden;min-height:340px;padding:32px 24px;color:#fff;background:radial-gradient(circle at 80% 18%,#ffd66b 0 26px,#ffd66b33 27px 52px,transparent 53px),linear-gradient(#14523a,#2f7a3d)}
-.scene b{font:400 32px 'Tiro Devanagari Marathi',serif;color:#f3dca2}.scene i{position:absolute;top:-16px;width:8px;height:12px;border-radius:50% 50% 50% 50%/65% 65% 35% 35%;background:#9fe3f0;animation:drop 2.4s ease-in infinite}
-.scene div{position:absolute;bottom:0;left:0;right:0;display:flex;justify-content:space-around;font-size:40px;background:#6b4a26}.scene span{transform-origin:bottom;animation:sway 2.6s ease-in-out infinite;margin-top:-22px}
 header{background-size:160% 160%;animation:sky 10s ease-in-out infinite alternate}header h1{animation:rise .7s both}
 .card,.stat{position:relative;transition:transform .25s,box-shadow .25s}.card:hover,.stat:hover{transform:translateY(-4px);box-shadow:0 20px 44px #0f2e1f26}
 .variant,.stock,tbody tr{transition:background .2s,padding .2s}.variant:hover,.stock:hover,tbody tr:hover{background:#f4f8ee;padding-left:8px}
@@ -53,5 +47,27 @@ input:hover,select:hover{border-color:var(--gold)}nav button:hover svg{animation
 .toast{position:fixed;left:50%;bottom:110px;translate:-50% 0;z-index:20;padding:12px 24px;border-radius:30px;background:var(--deep);color:#f3dca2;font-weight:600;animation:rise .3s,fade .4s 1.6s forwards}
 @keyframes drop{to{transform:translateY(330px);opacity:0}}@keyframes sway{50%{transform:rotate(12deg)}}@keyframes sky{to{background-position:100% 100%}}
 @keyframes hop{50%{transform:translateY(-6px)}}@keyframes fade{to{opacity:0}}
-@media(max-width:600px){.login{grid-template-columns:1fr}.scene{min-height:230px}}
 @media print{.toast{display:none}}
+
+body:has(.login) header{display:none}body:has(.login) main{max-width:none;margin:0;padding:0}
+.login{display:grid;grid-template-columns:1.15fr 1fr;min-height:100vh;min-height:100dvh;background:#fbfaf6}
+.login aside{position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;padding:48px 56px;color:#f4efe0;background:radial-gradient(120% 90% at 0 100%,#2b6a47,transparent 60%),radial-gradient(80% 60% at 100% 0,#c99a3b30,transparent),#0a1f15}
+.brand{display:flex;align-items:center;gap:12px;font-weight:600;letter-spacing:.5px}.brand span{display:grid;place-items:center;width:44px;height:44px;border-radius:12px;border:1px solid #c99a3b;color:#f3dca2;font:22px 'Tiro Devanagari Marathi',serif}
+.login svg{position:absolute;right:-90px;top:8%;width:min(560px,90%);fill:none;stroke:#d8b366;stroke-width:1}.login circle{opacity:0;transform-origin:center;animation:ripple 6s linear infinite}.login path{stroke-width:1.5;fill:#c99a3b14;animation:bob 5s ease-in-out infinite}
+.login aside h2{position:relative;font-size:clamp(34px,4vw,54px);line-height:1.3;margin:0 0 24px;animation:rise .9s both}.login em{font-style:normal;color:#e2bd6b}
+.login ul{position:relative;display:flex;flex-wrap:wrap;gap:10px;padding:0;margin:0;list-style:none}.login li{padding:6px 16px;border:1px solid #ffffff26;border-radius:30px;font-size:15px;transition:.3s;animation:rise .8s .3s both}.login li:hover{background:#c99a3b;color:#0a1f15;transform:translateY(-3px)}
+.login section{display:grid;place-items:center;padding:40px 24px}.panel{width:100%;max-width:380px;animation:rise .7s .15s both}
+.panel>small{color:#a9802a;font-weight:600;letter-spacing:1px}.panel h2{font-size:36px;margin:6px 0 0}.panel p{color:var(--mute);margin:4px 0 24px}
+.login form{flex-direction:column;gap:18px}.login label{display:block;font-weight:600;font-size:15px}
+.login label input{display:block;width:100%;height:54px;margin-top:6px;background:#fff;border-radius:14px}
+.login label.check{display:flex;align-items:center;gap:8px;font-weight:400;color:var(--mute)}.login label.check input{width:18px;height:18px;margin:0;accent-color:var(--green)}
+.login form button{height:56px;border-radius:14px;background:linear-gradient(110deg,#0f2e1f 40%,#2f7a4f 50%,#0f2e1f 60%);background-size:250% 100%;background-position:100% 0;color:#f3dca2;font-size:18px;transition:background-position .7s,transform .2s,box-shadow .2s}
+.login form button:hover{background-position:0 0;box-shadow:0 14px 30px #0f2e1f45}
+@keyframes ripple{0%{transform:scale(.25);opacity:0}15%{opacity:.6}100%{transform:scale(1.15);opacity:0}}@keyframes bob{50%{transform:translateY(-10px)}}
+@media(max-width:760px){.login{grid-template-columns:1fr;grid-template-rows:auto 1fr}.login aside{min-height:300px;padding:28px 24px;gap:28px}.login aside h2{font-size:32px}.login svg{width:300px;right:-100px;top:0}}
+.login aside h2.shop{font-size:clamp(40px,5.4vw,70px);line-height:1.2;margin:0}.shop em{display:block;font-size:.55em;margin-top:6px}
+.addr{position:relative;margin:16px 0 22px;padding-top:14px;border-top:1px solid #c99a3b66;color:#f4efe0c0;animation:rise .9s .2s both}
+
+button.mic{flex:none;align-self:center;display:grid;place-items:center;width:34px;height:34px;padding:0;border-radius:50%;background:#fff;border:1px solid var(--line);color:var(--green)}
+.mic svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+button.mic.live{opacity:1;background:#a93c22;color:#fff;animation:listen 1s ease-in-out infinite}@keyframes listen{50%{box-shadow:0 0 0 7px #a93c2233}}

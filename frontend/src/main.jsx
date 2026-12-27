@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createClient } from '@supabase/supabase-js'
+import sheet from './catalog.json'
 import './style.css'
 
 const env = import.meta.env
@@ -56,21 +57,15 @@ function Count({ v }) {
 }
 const Stat = ({ label, value, due }) => <div className="stat"><small>{label}</small><b className={due ? 'due' : ''}>{value}</b></div>
 
-const CATALOG = {
-  'पाईप': ['पीव्हीसी (PVC)', 'एचडीपीई (HDPE)', 'सीपीव्हीसी (CPVC)', 'शेती पाईप', 'सक्शन पाईप', 'डिलिव्हरी पाईप'],
-  'पंप व मोटार': ['सबमर्सिबल पंप', 'ओपनवेल मोटार', 'बोअरवेल मोटार'],
-  'ठिबक सिंचन': ['ऑनलाइन ड्रिपर', 'इनलाइन ड्रिपर'],
-  'पाईप फिटिंग्ज': ['एल्बो', 'टी', 'कपलर', 'रिड्युसर', 'एंडकॅप', 'सॅडल'],
-  'पंप ॲक्सेसरीज': ['कंट्रोल पॅनल', 'स्टार्टर', 'केबल', 'एनआरव्ही व्हॉल्व्ह', 'रोप सेन्सर'],
-  'तुषार सिंचन': ['स्प्रिंकलर'],
-  'इतर': ['इतर साहित्य']
-}
+const CATALOG = Object.fromEntries(Object.entries(sheet).map(([c, subs]) => [c, Object.keys(subs)]))
+// category -> subcategory -> product name decides the unit (from the product sheet)
+const unitFor = (c, s, name) => sheet[c]?.[s]?.names?.[name] || sheet[c]?.[s]?.unit || (c === 'पाईप' ? 'फूट' : 'नग')
 // stock is kept in feet; show it as full bundles + loose feet
 const stockText = i => i.bundle_length > 0
   ? `${num(Math.floor(i.stock / i.bundle_length))} बंडल + ${num(Math.round((i.stock % i.bundle_length) * 100) / 100)} ${i.unit} (एकूण ${num(i.stock)})`
   : `${num(i.stock)} ${i.unit}`
 const FEET = { 'फूट': 1, 'मीटर': 3.28084 }
-const modes = i => [...new Set([i.unit, ...(FEET[i.unit] ? ['फूट', 'मीटर', 'बंडल'] : i.bundle_length > 0 ? ['बंडल'] : [])])]
+const modes = i => FEET[i.unit] ? ['मीटर', 'फूट', 'बंडल'] : i.category === 'पंप व मोटार' ? [i.unit] : [...new Set([i.unit, ...(i.bundle_length > 0 ? ['बंडल'] : [])])]
 const rateKey = (i, m) => m === i.unit ? 'price' : m === 'बंडल' ? 'bundle_price' : 'alt_price'
 const factor = (i, m) => m === i.unit ? 1 : m === 'बंडल' ? i.bundle_length : FEET[m] / FEET[i.unit]
 function useRoute() {
@@ -117,7 +112,7 @@ function VariantForm({ base, v, reload, close }) {
 function Items({ items, reload }) {
   const { run, busy, msg } = useRun()
   const [vf, setVf] = useState(null), [edit, setEdit] = useState(null), [led, setLed] = useState(null), [q, setQ] = useState('')
-  const [cat, setCat] = useState(''), [unit, setUnit] = useState('नग'), { bar, shown } = useCatalog(items)
+  const [cat, setCat] = useState(''), [unit, setUnit] = useState('नग'), [sub, setSub] = useState(''), [pname, setPname] = useState(''), { bar, shown } = useCatalog(items)
   const save = (v, f) => run(async () => {
     if (v.qtyUnit === 'bundle' && !+v.bundle_length) throw new Error('एका बंडलमधील लांबी भरा')
     if (!edit?.id && items.some(i => i.name.trim() === v.name.trim() && i.category === v.category && (i.company || '') === v.company)) throw new Error('हे साहित्य आधीच आहे. त्यामध्ये "+ प्रकार" वापरा')
@@ -125,7 +120,7 @@ function Items({ items, reload }) {
       await api('/items/' + x.id, { ...x, name: v.name, company: v.company, category: v.category, subcategory: v.subcategory, unit: v.unit, hsn: v.hsn, gst: +v.gst }, 'PUT')
     const rows = await api(edit?.id ? '/items/' + edit.id : '/items', { ...v, price: +v.price, gst: +v.gst, bundle_length: +v.bundle_length || 0, bundle_price: +v.bundle_price || 0, alt_price: +v.alt_price || 0 }, edit?.id ? 'PUT' : 'POST')
     if (+v.qty) await api(`/items/${rows[0].id}/stock`, { qty: +v.qty * (v.qtyUnit === 'bundle' ? +v.bundle_length : 1) })
-    f.reset(); setEdit(null); setCat(''); setUnit('नग'); await reload()
+    f.reset(); setEdit(null); setCat(''); setSub(''); setPname(''); setUnit('नग'); await reload()
   })
   const open = i => run(async () => setLed({ item: i, ...await api(`/items/${i.id}/ledger`) }))
   if (led) {
@@ -145,9 +140,12 @@ function Items({ items, reload }) {
   return <>{msg}
     <section className="card"><h2>{edit?.id ? 'साहित्य बदला' : edit ? 'नवीन प्रकार (साईज / लांबी)' : 'नवीन साहित्य'}</h2>
       <Form key={edit ? edit.id ?? 'v' + edit.from : 'new'} busy={busy} label={edit?.id ? 'जतन करा' : 'साहित्य जोडा'} onSave={save}>
-        <input name="name" placeholder="साहित्याचे नाव" defaultValue={edit?.name} required /><Mic />
+        <select name="category" value={cat} required onChange={e => { setCat(e.target.value); setSub(''); setPname(''); setUnit(unitFor(e.target.value, '')) }}><option value="">प्रकार निवडा</option>{Object.keys(CATALOG).map(c => <option key={c}>{c}</option>)}</select>
+        <select key={cat} name="subcategory" required defaultValue={edit?.subcategory} onChange={e => { setSub(e.target.value); setUnit(unitFor(cat, e.target.value)) }}><option value="">उपप्रकार निवडा</option>{CATALOG[cat]?.map(c => <option key={c}>{c}</option>)}</select>
+        <input name="name" list="names" placeholder="साहित्याचे नाव" defaultValue={edit?.name} required onChange={e => { setPname(e.target.value); if (!edit) setUnit(unitFor(cat, sub, e.target.value)) }} />
+        <datalist id="names">{Object.keys(sheet[cat]?.[sub]?.names || {}).map(x => <option key={x} value={x} />)}</datalist><Mic />
         <input name="size" list="sizes" placeholder="साईज (उदा. २५ मिमी / १ इंच)" defaultValue={edit?.size} />
-        <datalist id="sizes">{['२० मिमी (¾″)', '२५ मिमी (१″)', '३२ मिमी (१¼″)', '४० मिमी (१½″)', '५० मिमी (२″)', '६३ मिमी (२½″)', '७५ मिमी (३″)', '९० मिमी (३½″)', '११० मिमी (४″)'].map(x => <option key={x} value={x} />)}</datalist>
+        <datalist id="sizes">{(sheet[cat]?.[sub]?.sizes || []).map(x => <option key={x} value={x} />)}</datalist>
         <input name="length" placeholder="लांबी (उदा. १० फूट)" defaultValue={edit?.length} />
         <input name="company" placeholder="कंपनीचे नाव" defaultValue={edit?.company} />
         <input name="grade" placeholder="क्वालिटी / गेज (पाईपसाठी)" defaultValue={edit?.grade} />
@@ -155,14 +153,12 @@ function Items({ items, reload }) {
           <datalist id="hps">{['1', '1.5', '3', '5'].map(x => <option key={x} value={x} />)}</datalist>
           <input name="stage" placeholder="स्टेज" defaultValue={edit?.stage} /></>}
         <input name="qty" type="number" step="0.01" min="0" placeholder={edit?.id ? 'नवीन आवक नग / फूट' : 'किती साठा आहे (नग / फूट)'} />
-        <select name="qtyUnit"><option value="unit">साठा: फूट / नग मध्ये</option><option value="bundle">साठा: बंडल मध्ये</option></select>
+        {(FEET[unit] || unit === 'रोल') && <><select name="qtyUnit"><option value="unit">साठा फूट / नग मध्ये</option><option value="bundle">साठा बंडल मध्ये</option></select>
         <input name="bundle_length" type="number" step="0.01" min="0" placeholder="१ बंडल = किती फूट" defaultValue={edit?.bundle_length || ''} />
-        <input name="bundle_price" type="number" step="0.01" min="0" placeholder="दर प्रति बंडल (₹)" defaultValue={edit?.bundle_price || ''} />
+        <input name="bundle_price" type="number" step="0.01" min="0" placeholder="दर प्रति बंडल (₹)" defaultValue={edit?.bundle_price || ''} /></>}
         <input name="hsn" placeholder="HSN कोड" defaultValue={edit?.hsn} />
         <input name="gst" type="number" step="0.01" min="0" max="40" placeholder="GST %" defaultValue={edit?.gst} />
-        <select name="category" value={cat} required onChange={e => setCat(e.target.value)}><option value="">प्रकार निवडा</option>{Object.keys(CATALOG).map(c => <option key={c}>{c}</option>)}</select>
-        <select key={cat} name="subcategory" required defaultValue={edit?.subcategory}><option value="">उपप्रकार निवडा</option>{CATALOG[cat]?.map(c => <option key={c}>{c}</option>)}</select>
-        <select name="unit" defaultValue={edit?.unit} onChange={e => setUnit(e.target.value)}>{['नग', 'मीटर', 'फूट', 'बंडल', 'किलो'].map(c => <option key={c}>{c}</option>)}</select>
+        <select name="unit" value={unit} onChange={e => setUnit(e.target.value)}>{['नग', 'मीटर', 'फूट', 'सेट', 'रोल', 'बंडल', 'किलो'].map(c => <option key={c}>{c}</option>)}</select>
         <input name="price" type="number" step="0.01" min="0" placeholder={`दर प्रति ${unit} (₹)`} defaultValue={edit?.price} required />
         {FEET[unit] && <input name="alt_price" type="number" step="0.01" min="0" placeholder={`दर प्रति ${unit === 'फूट' ? 'मीटर' : 'फूट'} (₹)`} defaultValue={edit?.alt_price || ''} />}
       </Form>{edit && <button className="ghost" onClick={() => setEdit(null)}>रद्द करा</button>}</section>
@@ -172,10 +168,10 @@ function Items({ items, reload }) {
       const p = g[0], key = p.parent_id ?? p.id
       return <div className="card" key={key}>
         <div className="item"><div><b>{title(p)}</b><br /><small>{p.category} › {p.subcategory} · {num(g.length)} प्रकार</small></div>
-          <div className="actions"><button className="ghost" onClick={() => { setEdit(p); setCat(p.category); setUnit(p.unit); scrollTo(0, 0) }}>साहित्य बदला</button>
+          <div className="actions"><button className="ghost" onClick={() => { setEdit(p); setCat(p.category); setSub(p.subcategory); setUnit(p.unit); scrollTo(0, 0) }}>साहित्य बदला</button>
             <button onClick={() => setVf({ key })}>+ प्रकार</button></div></div>
         {g.map(i => <div className="variant" key={i.id}>
-          <div><b>{variantText(i)}</b><br /><small className={i.stock > 0 ? 'instock' : 'due'}>{i.stock > 0 ? `साठा: ${stockText(i)}` : 'उपलब्ध नाही'}</small></div>
+          <div><b>{variantText(i)}</b><br /><small className={i.stock > 0 ? 'instock' : 'due'}>{i.stock > 0 ? `साठा ${stockText(i)}` : 'उपलब्ध नाही'}</small></div>
           <b>{rs(i.price)} / {i.unit}</b>
           <div className="actions"><button className="ghost" onClick={() => open(i)}>खातेवही</button><button className="ghost" onClick={() => setVf({ key, v: i })}>बदला</button>
             <button className="danger" disabled={busy} onClick={() => confirm(label(i) + ' काढायचे?') && run(async () => { await api('/items/' + i.id, null, 'DELETE'); setEdit(null); setVf(null); await reload() })}>काढा</button></div>
@@ -240,7 +236,7 @@ function Customers({ customers, reload, open }) {
 
 function QuickAdd({ reload }) {
   const { run, busy, msg } = useRun()
-  const [cat, setCat] = useState(''), [done, setDone] = useState('')
+  const [sub, setSub] = useState(''), [cat, setCat] = useState(''), [done, setDone] = useState('')
   return <details className="card noprint"><summary>+ यादीत नसलेले साहित्य जोडा</summary>{msg}
     <Form busy={busy} label="साहित्य व साठा जतन करा" onSave={({ stock, ...v }, f) => run(async () => {
       setDone('')
@@ -249,11 +245,11 @@ function QuickAdd({ reload }) {
       try { if (+stock) await api(`/items/${rows[0].id}/stock`, { qty: +stock }) } finally { await reload() }
       setDone(v.name + ' जोडले. आता खालील यादीतून निवडा')
     })}>
-      <input name="name" placeholder="साहित्याचे नाव" required /><Mic />
       <select name="category" value={cat} required onChange={e => setCat(e.target.value)}><option value="">प्रकार निवडा</option>{Object.keys(CATALOG).map(c => <option key={c}>{c}</option>)}</select>
-      <select key={cat} name="subcategory" required><option value="">उपप्रकार निवडा</option>{CATALOG[cat]?.map(c => <option key={c}>{c}</option>)}</select>
+      <select key={cat} name="subcategory" required onChange={ev => setSub(ev.target.value)}><option value="">उपप्रकार निवडा</option>{CATALOG[cat]?.map(c => <option key={c}>{c}</option>)}</select>
       <input name="size" placeholder="साईज (उदा. १ इंच)" />
-      <select name="unit">{['नग', 'मीटर', 'फूट', 'बंडल', 'किलो'].map(c => <option key={c}>{c}</option>)}</select>
+      <input name="name" placeholder="साहित्याचे नाव" required /><Mic />
+      <select name="unit" key={cat + sub} defaultValue={unitFor(cat, sub)}>{['नग', 'मीटर', 'फूट', 'सेट', 'रोल', 'बंडल', 'किलो'].map(c => <option key={c}>{c}</option>)}</select>
       <input name="price" type="number" step="0.01" min="0" placeholder="दर (₹)" required />
       <input name="stock" type="number" step="0.01" min="0" placeholder="साठा" required />
     </Form>{done && <p className="instock">{done}</p>}</details>
@@ -304,7 +300,8 @@ function NewBill({ items, customers, reload, open }) {
         {items.filter(i => String(i.parent_id ?? i.id) === prod).map(i => <option key={i.id} value={i.id}>{variantText(i)} — {rs(i.price)}/{i.unit}{i.stock > 0 ? '' : ' (उपलब्ध नाही)'}</option>)}</select>
       <select name="mode" required value={m} onChange={e => setMode(e.target.value)}><option value="">कसे विकायचे?</option>
         {sel && modes(sel).map(x => <option key={x} value={x}>{x} प्रमाणे</option>)}</select>
-      <input name="qty" type="number" step="0.01" min="0.01" placeholder={m ? `किती ${m}` : 'प्रमाण'} required />
+      <input key={pick} name="qty" defaultValue={sel?.category === 'पंप व मोटार' ? 1 : ''} type="number" step="0.01" min="0.01" placeholder={m ? `किती ${m}` : 'प्रमाण'} required />
+      {sel && (sel.category === 'पाईप' || sel.subcategory === 'केबल') && !FEET[sel.unit] && <p className="err">मीटर / फूट / बंडल साठी साहित्य > साहित्य बदला मध्ये युनिट "फूट" किंवा "मीटर" निवडा</p>}
       <input name="rate" type="number" step="0.01" min="0" placeholder={m ? `दर प्रति ${m}: ${sel[rateKey(sel, m)] > 0 ? rs(sel[rateKey(sel, m)]) : 'ठरलेला नाही'}` : 'दर'} />
       <input name="restock" type="number" step="0.01" min="0" placeholder="साठा कमी असल्यास आवक भरा" />
     </Form>
@@ -353,26 +350,40 @@ function Mic({ field = 'name', digits }) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition
   const [on, setOn] = useState(false)
   if (!SR) return null
-  return <button type="button" className="ghost" disabled={on} onClick={e => {
+  return <button type="button" className={'mic' + (on ? ' live' : '')} aria-label="बोलून भरा" title="बोलून भरा" disabled={on} onClick={e => {
     const input = e.currentTarget.form.elements[field], r = new SR()
     r.lang = 'mr-IN'
     r.onresult = ev => { const t = ev.results[0][0].transcript.replace(/\.$/, ''); input.value = digits ? t.replace(/[०-९]/g, d => '०१२३४५६७८९'.indexOf(d)).replace(/\D/g, '') : t }
     r.onerror = () => alert('आवाज ओळखता आला नाही. मायक्रोफोनला परवानगी द्या व पुन्हा बोला')
     r.onend = () => setOn(false)
     setOn(true); r.start()
-  }}>{on ? 'ऐकत आहे…' : '🎤 बोला'}</button>
+  }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3M5 11a7 7 0 0 0 14 0M12 18v3" /></svg></button>
 }
 const label = i => [i.name, i.company, i.size, i.length, i.grade, i.hp && i.hp + ' HP', i.stage && i.stage + ' स्टेज'].filter(Boolean).join(' ')
 
 function Login() {
+  const [show, setShow] = useState(false)
   const { run, busy, msg } = useRun()
   return <div className="login">
-    <div className="scene" aria-hidden="true">{[...Array(9)].map((_, n) => <i key={n} style={{ left: 6 + n * 11 + '%', animationDelay: (n * 37 % 20) / 10 + 's' }} />)}
-      <b>नमस्कार 🙏</b><p>पाणी, पाईप आणि पंप — दुकानाचा सगळा हिशेब एका ठिकाणी</p><div>{[0, 1, 2, 3, 4, 5, 6].map(n => <span key={n} style={{ animationDelay: n / 4 + 's' }}>🌾</span>)}</div></div>
-    <section>{msg}<h2>लॉगिन</h2><Form busy={busy} label="लॉगिन करा" onSave={v => run(async () => {
-    const { error } = await sb.auth.signInWithPassword(v)
-    if (error) throw new Error('ईमेल किंवा पासवर्ड चुकीचा आहे')
-  })}><input name="email" type="email" placeholder="ईमेल" required /><input name="password" type="password" placeholder="पासवर्ड" required /></Form></section></div>
+    <aside>
+      <div className="brand"><span>शि</span>॥ श्री गणेशा ॥</div>
+      <svg viewBox="0 0 400 400" aria-hidden="true">{[0, 1, 2, 3].map(n => <circle key={n} cx="200" cy="200" r="180" style={{ animationDelay: n * 1.5 + 's' }} />)}
+        <path d="M200 135C200 135 245 190 245 220a45 45 0 0 1-90 0c0-30 45-85 45-85z" /></svg>
+      <div><h2 className="shop">शिवम सेल्स<em>अँड सर्व्हिसेस</em></h2>
+        <p className="addr">संभाजीनगर रोड, मुकींदपूर (नेवासा फाटा), ता. नेवासा, जि. अहिल्यानगर<br />मो. ९८२२९७४५७५</p>
+        <ul><li>पाईप</li><li>पंप व मोटार</li><li>ठिबक सिंचन</li><li>फिटिंग्ज</li></ul></div>
+    </aside>
+    <section>
+      <div className="panel"><small>दुकान व्यवस्थापन</small><h2>पुन्हा स्वागत आहे</h2><p>पुढे जाण्यासाठी लॉगिन करा</p>{msg}
+        <Form busy={busy} label={busy ? 'कृपया थांबा…' : 'लॉगिन करा  →'} onSave={v => run(async () => {
+          const { error } = await sb.auth.signInWithPassword({ email: v.email, password: v.password })
+          if (error) throw new Error('ईमेल किंवा पासवर्ड चुकीचा आहे')
+        })}>
+          <label>ईमेल<input name="email" type="email" autoComplete="username" placeholder="name@example.com" required /></label>
+          <label>पासवर्ड<input name="password" type={show ? 'text' : 'password'} autoComplete="current-password" placeholder="••••••••" required /></label>
+          <label className="check"><input type="checkbox" onChange={e => setShow(e.target.checked)} /> पासवर्ड दाखवा</label>
+        </Form></div>
+    </section></div>
 }
 
 function App() {
@@ -392,7 +403,7 @@ function App() {
   return <><header><h1>शिवम सेल्स</h1><small>बोअरवेल पंप · पाईप · ठिबक सिंचन</small></header><main>
     {!session ? <Login /> : page === 'invoice' ? (bill?.id === +id ? <BillView b={bill} close={() => history.back()} /> : <>{msg}<p>लोड होत आहे…</p><button className="ghost" onClick={() => go('history')}>मागे</button></>) : <>
       <nav>{['बिल', 'बिल इतिहास', 'साठा', 'साहित्य', 'ग्राहक व उधारी'].map(t => <button key={t} className={t === tab ? 'on' : ''} onClick={() => setTab(t)}><svg viewBox="0 0 24 24"><path d={{ 'बिल': 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6', 'बिल इतिहास': 'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0', 'साठा': 'M3 8l9-5 9 5v9l-9 5-9-5zM3 8l9 5 9-5M12 13v9', 'साहित्य': 'M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z', 'ग्राहक व उधारी': 'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21c1-5 15-5 16 0' }[t]} /></svg> {t}</button>)}
-        <button onClick={() => sb.auth.signOut()}>बाहेर पडा</button></nav>
+        <button onClick={() => sb.auth.signOut()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H5v16h4M16 8l4 4-4 4M20 12H9" /></svg> बाहेर पडा</button></nav>
       {msg}
       <div className="page" key={tab}>{tab === 'बिल' ? <NewBill {...props} /> : tab === 'बिल इतिहास' ? <History open={open} /> : tab === 'साठा' ? <StockRegister {...props} /> : tab === 'साहित्य' ? <Items {...props} /> : <Customers {...props} />}</div>
     </>}
