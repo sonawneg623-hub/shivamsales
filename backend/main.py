@@ -21,6 +21,7 @@ api = {"dependencies": [Depends(admin)]}
 class Item(BaseModel):
     name: str = Field(min_length=1)
     category: str
+    subcategory: str = ""
     unit: str
     price: float = Field(ge=0)
     active: bool = True

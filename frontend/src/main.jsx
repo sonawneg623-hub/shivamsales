@@ -48,9 +48,31 @@ function Count({ v }) {
 }
 const Stat = ({ label, value, due }) => <div className="stat"><small>{label}</small><b className={due ? 'due' : ''}>{value}</b></div>
 
+const CATALOG = {
+  'पाईप': ['पीव्हीसी (PVC)', 'एचडीपीई (HDPE)', 'सीपीव्हीसी (CPVC)', 'शेती पाईप', 'सक्शन पाईप', 'डिलिव्हरी पाईप'],
+  'पंप व मोटार': ['सबमर्सिबल पंप', 'ओपनवेल मोटार', 'बोअरवेल मोटार'],
+  'ठिबक सिंचन': ['ऑनलाइन ड्रिपर', 'इनलाइन ड्रिपर'],
+  'पाईप फिटिंग्ज': ['एल्बो', 'टी', 'कपलर', 'रिड्युसर', 'एंडकॅप', 'सॅडल'],
+  'पंप ॲक्सेसरीज': ['कंट्रोल पॅनल', 'स्टार्टर', 'केबल', 'एनआरव्ही व्हॉल्व्ह', 'रोप सेन्सर'],
+  'तुषार सिंचन': ['स्प्रिंकलर'],
+  'इतर': ['इतर साहित्य']
+}
+function useCatalog(items) {
+  const [c, setC] = useState(''), [sub, setSub] = useState('')
+  const chip = (text, on, click, count) => <button type="button" key={text} className={'chip' + (on ? ' on' : '')} onClick={click}>{text} <small>{num(count)}</small></button>
+  const inCat = items.filter(i => !c || i.category === c)
+  const bar = <div className="noprint">
+    <div className="chips">{chip('सर्व', !c, () => { setC(''); setSub('') }, items.length)}
+      {Object.keys(CATALOG).map(k => chip(k, c === k, () => { setC(k); setSub('') }, items.filter(i => i.category === k).length))}</div>
+    {c && <div className="chips">{CATALOG[c].map(k => chip(k, sub === k, () => setSub(sub === k ? '' : k), inCat.filter(i => i.subcategory === k).length))}</div>}
+  </div>
+  return { bar, shown: inCat.filter(i => !sub || i.subcategory === sub) }
+}
+
 function Items({ items, reload }) {
   const { run, busy, msg } = useRun()
   const [edit, setEdit] = useState(null), [led, setLed] = useState(null), [q, setQ] = useState('')
+  const [cat, setCat] = useState('पाईप'), { bar, shown } = useCatalog(items)
   const save = (v, f) => run(async () => {
     const rows = await api(edit?.id ? '/items/' + edit.id : '/items', { ...v, price: +v.price, gst: +v.gst }, edit?.id ? 'PUT' : 'POST')
     if (+v.qty) await api(`/items/${rows[0].id}/stock`, { qty: +v.qty })
@@ -80,20 +102,23 @@ function Items({ items, reload }) {
         <input name="length" placeholder="लांबी (उदा. १० फूट)" defaultValue={edit?.length} />
         <input name="company" placeholder="कंपनीचे नाव" defaultValue={edit?.company} />
         <input name="grade" placeholder="क्वालिटी / गेज (पाईपसाठी)" defaultValue={edit?.grade} />
-        <input name="hp" placeholder="HP (पंपासाठी)" defaultValue={edit?.hp} />
-        <input name="stage" placeholder="स्टेज (पंपासाठी)" defaultValue={edit?.stage} />
+        {cat === 'पंप व मोटार' && <><input name="hp" list="hps" placeholder="HP" defaultValue={edit?.hp} />
+          <datalist id="hps">{['1', '1.5', '3', '5'].map(x => <option key={x} value={x} />)}</datalist>
+          <input name="stage" placeholder="स्टेज" defaultValue={edit?.stage} /></>}
         <input name="qty" type="number" step="0.01" min="0" placeholder={edit?.id ? 'नवीन आवक नग / फूट' : 'किती साठा आहे (नग / फूट)'} />
         <input name="hsn" placeholder="HSN कोड" defaultValue={edit?.hsn} />
         <input name="gst" type="number" step="0.01" min="0" max="40" placeholder="GST %" defaultValue={edit?.gst} />
-        <select name="category" defaultValue={edit?.category}>{['बोअरवेल पंप', 'पाईप', 'ठिबक सिंचन', 'तुषार सिंचन', 'इतर'].map(c => <option key={c}>{c}</option>)}</select>
+        <select name="category" value={cat} onChange={e => setCat(e.target.value)}>{Object.keys(CATALOG).map(c => <option key={c}>{c}</option>)}</select>
+        <select key={cat} name="subcategory" defaultValue={edit?.subcategory}>{CATALOG[cat]?.map(c => <option key={c}>{c}</option>)}</select>
         <select name="unit" defaultValue={edit?.unit}>{['नग', 'मीटर', 'फूट', 'बंडल', 'किलो'].map(c => <option key={c}>{c}</option>)}</select>
         <input name="price" type="number" step="0.01" min="0" placeholder="दर (₹ प्रति नग / फूट)" defaultValue={edit?.price} required />
       </Form>{edit && <button className="ghost" onClick={() => setEdit(null)}>रद्द करा</button>}</section>
+    {bar}
     <input className="search" placeholder="साहित्य शोधा" value={q} onChange={e => setQ(e.target.value)} />
-    {items.filter(i => (label(i) + i.category).toLowerCase().includes(q.toLowerCase())).map(i => <div className="card item" key={i.id}>
-      <div><b>{label(i)}</b><br /><small>{i.category}</small><br /><small className={i.stock > 0 ? 'instock' : 'due'}>{i.stock > 0 ? `साठा: ${num(i.stock)} ${i.unit}` : 'उपलब्ध नाही'}</small></div><b>{rs(i.price)} / {i.unit}</b>
-      <div className="actions"><button className="ghost" onClick={() => { setEdit({ ...i, id: undefined, from: i.id, size: '', length: '', grade: '', hp: '', stage: '', price: '' }); scrollTo(0, 0) }}>+ प्रकार</button><button className="ghost" onClick={() => open(i)}>खातेवही</button>
-        <button className="ghost" onClick={() => { setEdit(i); scrollTo(0, 0) }}>बदला</button>
+    {shown.filter(i => (label(i) + i.category + i.subcategory).toLowerCase().includes(q.toLowerCase())).map(i => <div className="card item" key={i.id}>
+      <div><b>{label(i)}</b><br /><small>{i.category} › {i.subcategory}</small><br /><small className={i.stock > 0 ? 'instock' : 'due'}>{i.stock > 0 ? `साठा: ${num(i.stock)} ${i.unit}` : 'उपलब्ध नाही'}</small></div><b>{rs(i.price)} / {i.unit}</b>
+      <div className="actions"><button className="ghost" onClick={() => { setCat(i.category); setEdit({ ...i, id: undefined, from: i.id, size: '', length: '', grade: '', hp: '', stage: '', price: '' }); scrollTo(0, 0) }}>+ प्रकार</button><button className="ghost" onClick={() => open(i)}>खातेवही</button>
+        <button className="ghost" onClick={() => { setEdit(i); setCat(i.category); scrollTo(0, 0) }}>बदला</button>
         <button className="danger" disabled={busy} onClick={() => confirm(label(i) + ' काढायचे?') && run(async () => { await api('/items/' + i.id, null, 'DELETE'); setEdit(null); await reload() })}>काढा</button></div>
     </div>)}</>
 }
@@ -101,14 +126,16 @@ function Items({ items, reload }) {
 function StockRegister({ items, reload }) {
   const { run, busy, msg } = useRun()
   const [q, setQ] = useState(''), [only, setOnly] = useState(false)
-  const list = items.filter(i => label(i).toLowerCase().includes(q.toLowerCase()) && (!only || i.stock <= 0))
+  const { bar, shown } = useCatalog(items)
+  const list = shown.filter(i => label(i).toLowerCase().includes(q.toLowerCase()) && (!only || i.stock <= 0))
   return <>{msg}<h2>दुकानातील साठा</h2>
     <div className="stats"><Stat label="एकूण साहित्य" value={num(items.length)} /><Stat label="संपलेले" due value={num(items.filter(i => i.stock <= 0).length)} />
       <Stat label="साठ्याची विक्री किंमत" value={<Count v={items.reduce((s, i) => s + i.stock * i.price, 0)} />} /></div>
+    {bar}
     <div className="row noprint"><input placeholder="साहित्य शोधा" value={q} onChange={e => setQ(e.target.value)} />
       <button className="ghost" onClick={() => setOnly(!only)}>{only ? 'सर्व दाखवा' : 'फक्त संपलेले'}</button><button className="ghost" onClick={() => window.print()}>प्रिंट</button></div>
     <section className="card">{list.map(i => <div className="stock" key={i.id}>
-      <div><b>{label(i)}</b><br /><small>{i.category}</small></div>
+      <div><b>{label(i)}</b><br /><small>{i.category} › {i.subcategory}</small></div>
       <span className={'badge ' + (i.stock > 0 ? 'ok' : 'no')}>{i.stock > 0 ? `${num(i.stock)} ${i.unit}` : 'उपलब्ध नाही'}</span>
       <form className="noprint" onSubmit={e => { e.preventDefault(); const f = e.target; run(async () => { await api(`/items/${i.id}/stock`, { qty: +f.qty.value }); f.reset(); await reload() }) }}>
         <input name="qty" type="number" step="0.01" placeholder="आवक" required /><button disabled={busy}>जमा</button></form>
@@ -150,6 +177,7 @@ function Customers({ customers, reload, open }) {
 function NewBill({ items, customers, reload, open }) {
   const { run, busy, msg } = useRun()
   const [cust, setCust] = useState(''), [lines, setLines] = useState([]), [paid, setPaid] = useState(''), [disc, setDisc] = useState(''), [pct, setPct] = useState(true)
+  const { bar, shown } = useCatalog(items)
   const r2 = x => Math.round((x + 1e-9) * 100) / 100
   const taxable = r2(lines.reduce((s, l) => s + r2(l.price * l.qty), 0))
   const off = pct ? r2(taxable * disc / 100) : r2(+disc)
@@ -160,13 +188,14 @@ function NewBill({ items, customers, reload, open }) {
   return <>{msg}
     <div className="row"><select value={cust} onChange={e => setCust(e.target.value)}><option value="">ग्राहक निवडा</option>
       {customers.map(c => <option key={c.id} value={c.id}>{c.name} {c.village}</option>)}</select></div>
+    {bar}
     <Form label="बिलात जोडा" onSave={(v, f) => run(async () => {
       const i = items.find(x => x.id === +v.item)
       const used = lines.reduce((s, l) => s + (l.id === i?.id ? l.qty : 0), 0)
       if (!i || used + +v.qty > i.stock) throw new Error(`${i ? label(i) : 'साहित्य'} उपलब्ध नाही (शिल्लक: ${num(i?.stock ?? 0)})`)
       setLines([...lines, { ...i, qty: +v.qty }]); f.reset()
     })}>
-      <select name="item" required><option value="">साहित्य निवडा</option>{items.map(i => <option key={i.id} value={i.id}>{label(i)} — {rs(i.price)} {i.stock > 0 ? '' : '(उपलब्ध नाही)'}</option>)}</select>
+      <select name="item" required><option value="">साहित्य निवडा</option>{shown.map(i => <option key={i.id} value={i.id}>{label(i)} — {rs(i.price)} {i.stock > 0 ? '' : '(उपलब्ध नाही)'}</option>)}</select>
       <input name="qty" type="number" step="0.01" min="0.01" placeholder="नग / प्रमाण" required />
     </Form>
     <table><tbody>{lines.map((l, n) => <tr key={n}><td>{label(l)}</td><td>{num(l.qty)} {l.unit} × {rs(l.price)}</td><td>{rs(l.qty * l.price)}</td>

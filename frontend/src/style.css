@@ -34,3 +34,5 @@ table{width:100%;border-collapse:collapse;background:#fff}td,th{padding:10px;bor
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @page{size:A5;margin:7mm}
 @media print{*{animation:none!important;box-shadow:none!important}header,nav,.noprint{display:none!important}body{background:#fff}main{margin:0;padding:0;max-width:none}.bill{font-size:12px;overflow:visible}}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0 8px}.chips .chip{flex:none;height:40px;border-radius:30px;background:#fff;color:var(--ink);border:1px solid var(--line)}
+.chips .chip.on{background:var(--deep);color:#f3dca2}.chip.on small{color:inherit}
