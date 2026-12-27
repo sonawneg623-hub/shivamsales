@@ -1,4 +1,4 @@
-:root{--ink:#0d2430;--deep:#062f40;--water:#0e7c8b;--copper:#d9822b;--bg:#eef4f4;--line:#dbe7e8}
+:root{--ink:#22301c;--deep:#173d22;--water:#3f7d2c;--copper:#d99a1e;--bg:#f7f3e6;--line:#e4dcc2}
 *{box-sizing:border-box}
 body{margin:0;font-family:Mukta,sans-serif;font-size:17px;color:var(--ink);background:radial-gradient(circle at 100% 0,#d5ecec,transparent 45%),var(--bg);min-height:100vh}
 header{position:relative;overflow:hidden;text-align:center;color:#fff;padding:22px 16px 34px;background:linear-gradient(120deg,var(--deep),var(--water),var(--deep));background-size:220% 100%;animation:flow 12s ease-in-out infinite}
@@ -35,3 +35,12 @@ table{width:100%;border-collapse:collapse;background:#fff}td,th{padding:9px;bord
 @media (prefers-reduced-motion:reduce){*,*::after{animation:none!important;transition:none!important}}
 @page{size:A5;margin:7mm}
 @media print{*{animation:none!important;box-shadow:none!important}header,nav,.noprint{display:none!important}body{background:#fff}main{padding:0;max-width:none}.bill{font-size:12px}}
+h1,h2,.bill,.total,.stat b{font-family:'Tiro Devanagari Marathi',Mukta,serif}
+body{background:linear-gradient(#f7f3e6cc,#f7f3e6cc),repeating-linear-gradient(115deg,#d9c98f55 0 2px,transparent 2px 26px),#f7f3e6}
+header{background:radial-gradient(circle at 85% 20%,#ffd66b 0 22px,#ffd66b44 23px 44px,transparent 45px),radial-gradient(120% 70% at 15% 115%,#5d9a34 60%,transparent 61%),radial-gradient(130% 60% at 90% 120%,#2f6a28 60%,transparent 61%),linear-gradient(#123a2a,#2c6b45);animation:none;border-bottom:0}
+header h1{display:inline-block;margin:0 10px;color:#ffe7a3;text-shadow:0 3px 10px #0008}header small{display:block}
+.crop{display:inline-block;font-size:30px;transform-origin:bottom;animation:sway 3s ease-in-out infinite}@keyframes sway{50%{transform:rotate(14deg)}}
+nav button i{font-style:normal}.card,main>form.row{border:1px solid var(--line);background:linear-gradient(#fff,#fffdf5)}
+.total{border-bottom:5px solid var(--copper)}.tax{text-align:right;font-weight:600}.instock{color:var(--water);font-weight:600}
+.bill h2{font-size:36px}.bill th{background:#fbeaee}.bill tfoot tr:nth-child(4) th{font-size:1.3em}.bill table{font-size:.95em}
+@media(max-width:600px){nav button i{display:block;font-size:20px}}

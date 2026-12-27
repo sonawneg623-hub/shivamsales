@@ -27,6 +27,7 @@ class Item(BaseModel):
     size: str = ""
     length: str = ""
     hsn: str = ""
+    gst: float = Field(0, ge=0, le=40)
 class Customer(BaseModel):
     name: str = Field(min_length=1)
     mobile: str = ""
@@ -65,7 +66,10 @@ def add_bill(x: Bill):
     try:
         bid = sb.rpc("create_bill", {"p_customer": x.customer_id, "p_paid": x.paid,
                      "p_items": [l.model_dump() for l in x.items]}).execute().data
-    except Exception:
+    except Exception as e:
+        m = getattr(e, "message", "") or ""
+        if m.startswith("STOCK:"):
+            raise HTTPException(400, m[6:] + " उपलब्ध नाही (साठा अपुरा)")
         raise HTTPException(400, "बिल तयार झाले नाही. रक्कम व साहित्य तपासा")
     return get_bill(bid)
 @app.get("/bills/{id}", **api)
@@ -90,4 +94,16 @@ def delete_item(id: int): return sb.table("items").update({"active": False}).eq(
 
 @app.get("/items/{id}/ledger", **api)
 def ledger(id: int):
-    return sb.table("bill_items").select("*, bills(created_at, customers(name))").eq("item_id", id).order("id", desc=True).execute().data
+    return {"sales": sb.table("bill_items").select("*, bills(created_at, customers(name))").eq("item_id", id).execute().data,
+            "entries": sb.table("stock_entries").select("*").eq("item_id", id).execute().data}
+
+class Stock(BaseModel):
+    qty: float
+
+@app.post("/items/{id}/stock", **api)
+def stock(id: int, x: Stock):
+    try:
+        sb.rpc("add_stock", {"p_item": id, "p_qty": x.qty}).execute()
+    except Exception:
+        raise HTTPException(400, "साठा बदलता आला नाही")
+    return {"ok": True}
