@@ -27,6 +27,10 @@ class Item(BaseModel):
     size: str = ""
     length: str = ""
     hsn: str = ""
+    company: str = ""
+    grade: str = ""
+    hp: str = ""
+    stage: str = ""
     gst: float = Field(0, ge=0, le=40)
 class Customer(BaseModel):
     name: str = Field(min_length=1)
@@ -39,6 +43,8 @@ class Bill(BaseModel):
     customer_id: int
     paid: float = Field(ge=0)
     items: list[Line] = Field(min_length=1)
+    discount: float = Field(0, ge=0)
+    percent: bool = False
 class Payment(BaseModel):
     customer_id: int
     amount: float = Field(gt=0)
@@ -64,7 +70,7 @@ def recent(): return sb.table("bills").select("*, customers(*), bill_items(*)").
 @app.post("/bills", **api)
 def add_bill(x: Bill):
     try:
-        bid = sb.rpc("create_bill", {"p_customer": x.customer_id, "p_paid": x.paid,
+        bid = sb.rpc("create_bill", {"p_customer": x.customer_id, "p_paid": x.paid, "p_discount": x.discount, "p_percent": x.percent,
                      "p_items": [l.model_dump() for l in x.items]}).execute().data
     except Exception as e:
         m = getattr(e, "message", "") or ""

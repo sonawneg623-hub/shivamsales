@@ -52,7 +52,8 @@ function Items({ items, reload }) {
   const { run, busy, msg } = useRun()
   const [edit, setEdit] = useState(null), [led, setLed] = useState(null), [q, setQ] = useState('')
   const save = (v, f) => run(async () => {
-    await api(edit?.id ? '/items/' + edit.id : '/items', { ...v, price: +v.price, gst: +v.gst }, edit?.id ? 'PUT' : 'POST')
+    const rows = await api(edit?.id ? '/items/' + edit.id : '/items', { ...v, price: +v.price, gst: +v.gst }, edit?.id ? 'PUT' : 'POST')
+    if (+v.qty) await api(`/items/${rows[0].id}/stock`, { qty: +v.qty })
     f.reset(); setEdit(null); await reload()
   })
   const open = i => run(async () => setLed({ item: i, ...await api(`/items/${i.id}/ledger`) }))
@@ -77,16 +78,21 @@ function Items({ items, reload }) {
         <input name="size" list="sizes" placeholder="साईज (उदा. २५ मिमी / १ इंच)" defaultValue={edit?.size} />
         <datalist id="sizes">{['२० मिमी (¾″)', '२५ मिमी (१″)', '३२ मिमी (१¼″)', '४० मिमी (१½″)', '५० मिमी (२″)', '६३ मिमी (२½″)', '७५ मिमी (३″)', '९० मिमी (३½″)', '११० मिमी (४″)'].map(x => <option key={x} value={x} />)}</datalist>
         <input name="length" placeholder="लांबी (उदा. १० फूट)" defaultValue={edit?.length} />
+        <input name="company" placeholder="कंपनीचे नाव" defaultValue={edit?.company} />
+        <input name="grade" placeholder="क्वालिटी / गेज (पाईपसाठी)" defaultValue={edit?.grade} />
+        <input name="hp" placeholder="HP (पंपासाठी)" defaultValue={edit?.hp} />
+        <input name="stage" placeholder="स्टेज (पंपासाठी)" defaultValue={edit?.stage} />
+        <input name="qty" type="number" step="0.01" min="0" placeholder={edit?.id ? 'नवीन आवक नग / फूट' : 'किती साठा आहे (नग / फूट)'} />
         <input name="hsn" placeholder="HSN कोड" defaultValue={edit?.hsn} />
         <input name="gst" type="number" step="0.01" min="0" max="40" placeholder="GST %" defaultValue={edit?.gst} />
         <select name="category" defaultValue={edit?.category}>{['बोअरवेल पंप', 'पाईप', 'ठिबक सिंचन', 'तुषार सिंचन', 'इतर'].map(c => <option key={c}>{c}</option>)}</select>
         <select name="unit" defaultValue={edit?.unit}>{['नग', 'मीटर', 'फूट', 'बंडल', 'किलो'].map(c => <option key={c}>{c}</option>)}</select>
-        <input name="price" type="number" step="0.01" min="0" placeholder="किंमत (₹)" defaultValue={edit?.price} required />
+        <input name="price" type="number" step="0.01" min="0" placeholder="दर (₹ प्रति नग / फूट)" defaultValue={edit?.price} required />
       </Form>{edit && <button className="ghost" onClick={() => setEdit(null)}>रद्द करा</button>}</section>
     <input className="search" placeholder="साहित्य शोधा" value={q} onChange={e => setQ(e.target.value)} />
     {items.filter(i => (label(i) + i.category).toLowerCase().includes(q.toLowerCase())).map(i => <div className="card item" key={i.id}>
       <div><b>{label(i)}</b><br /><small>{i.category}</small><br /><small className={i.stock > 0 ? 'instock' : 'due'}>{i.stock > 0 ? `साठा: ${num(i.stock)} ${i.unit}` : 'उपलब्ध नाही'}</small></div><b>{rs(i.price)} / {i.unit}</b>
-      <div className="actions"><button className="ghost" onClick={() => { setEdit({ ...i, id: undefined, from: i.id, size: '', length: '', price: '' }); scrollTo(0, 0) }}>+ प्रकार</button><button className="ghost" onClick={() => open(i)}>खातेवही</button>
+      <div className="actions"><button className="ghost" onClick={() => { setEdit({ ...i, id: undefined, from: i.id, size: '', length: '', grade: '', hp: '', stage: '', price: '' }); scrollTo(0, 0) }}>+ प्रकार</button><button className="ghost" onClick={() => open(i)}>खातेवही</button>
         <button className="ghost" onClick={() => { setEdit(i); scrollTo(0, 0) }}>बदला</button>
         <button className="danger" disabled={busy} onClick={() => confirm(label(i) + ' काढायचे?') && run(async () => { await api('/items/' + i.id, null, 'DELETE'); setEdit(null); await reload() })}>काढा</button></div>
     </div>)}</>
@@ -143,11 +149,14 @@ function Customers({ customers, reload, open }) {
 
 function NewBill({ items, customers, reload, open }) {
   const { run, busy, msg } = useRun()
-  const [cust, setCust] = useState(''), [lines, setLines] = useState([]), [paid, setPaid] = useState('')
+  const [cust, setCust] = useState(''), [lines, setLines] = useState([]), [paid, setPaid] = useState(''), [disc, setDisc] = useState(''), [pct, setPct] = useState(true)
   const r2 = x => Math.round((x + 1e-9) * 100) / 100
   const taxable = r2(lines.reduce((s, l) => s + r2(l.price * l.qty), 0))
-  const half = r2(lines.reduce((s, l) => s + r2(l.price * l.qty) * (l.gst || 0) / 200, 0))
-  const total = r2(taxable + 2 * half)
+  const off = pct ? r2(taxable * disc / 100) : r2(+disc)
+  const badOff = off < 0 || off > taxable
+  const raw = lines.reduce((s, l) => s + r2(l.price * l.qty) * (l.gst || 0) / 200, 0)
+  const half = taxable && !badOff ? r2(raw * (taxable - off) / taxable) : 0
+  const total = r2(taxable - (badOff ? 0 : off) + 2 * half)
   return <>{msg}
     <div className="row"><select value={cust} onChange={e => setCust(e.target.value)}><option value="">ग्राहक निवडा</option>
       {customers.map(c => <option key={c.id} value={c.id}>{c.name} {c.village}</option>)}</select></div>
@@ -162,11 +171,14 @@ function NewBill({ items, customers, reload, open }) {
     </Form>
     <table><tbody>{lines.map((l, n) => <tr key={n}><td>{label(l)}</td><td>{num(l.qty)} {l.unit} × {rs(l.price)}</td><td>{rs(l.qty * l.price)}</td>
       <td><button onClick={() => setLines(lines.filter((_, m) => m !== n))}>काढा</button></td></tr>)}</tbody></table>
-    <p className="tax">करपात्र: {rs(taxable)} · S.GST: {rs(half)} · C.GST: {rs(half)}</p>
+    <div className="row"><input type="number" min="0" step="0.01" value={disc} onChange={e => setDisc(e.target.value)} placeholder="सूट (डिस्काउंट)" />
+      <select value={pct ? '%' : '₹'} onChange={e => setPct(e.target.value === '%')}><option value="%">टक्के (%)</option><option value="₹">रुपये (₹)</option></select></div>
+    {badOff && <p className="err">सूट साहित्य रकमेपेक्षा जास्त असू शकत नाही</p>}
+    <p className="tax">साहित्य: {rs(taxable)} · सूट: {rs(badOff ? 0 : off)} · S.GST: {rs(half)} · C.GST: {rs(half)}</p>
     <div className="total"><span>एकूण</span><b><Count v={total} /></b></div>
     <div className="row"><input type="number" min="0" step="0.01" value={paid} onChange={e => setPaid(e.target.value)} placeholder="आत्ता भरलेली रक्कम" />
-      <button disabled={busy || !cust || !lines.length} onClick={() => run(async () => {
-        const bill = await api('/bills', { customer_id: +cust, paid: +paid, items: lines.map(l => ({ item_id: l.id, qty: l.qty })) })
+      <button disabled={busy || !cust || !lines.length || badOff} onClick={() => run(async () => {
+        const bill = await api('/bills', { customer_id: +cust, paid: +paid, discount: +disc, percent: pct, items: lines.map(l => ({ item_id: l.id, qty: l.qty })) })
         open(bill); await reload()
       })}>बिल तयार करा</button></div></>
 }
@@ -181,7 +193,7 @@ const BillView = ({ b, close }) => <>
     <p>श्री. {b.customers.name} {b.customers.village} {b.customers.mobile && '| मो. ' + b.customers.mobile}</p>
     <table><thead><tr><th>अ.नं.</th><th>मालाचा तपशील</th><th>HSN</th><th>GST%</th><th>नग</th><th>दर</th><th>रक्कम</th></tr></thead>
       <tbody>{b.bill_items.map((l, n) => <tr key={l.id}><td>{num(n + 1)}</td><td>{l.name}</td><td>{l.hsn}</td><td>{num(l.gst)}</td><td>{num(l.qty)} {l.unit}</td><td>{rs(l.price)}</td><td>{rs(l.price * l.qty)}</td></tr>)}</tbody>
-      <tfoot>{[['करपात्र रक्कम', b.total - b.sgst - b.cgst], ['S.GST', b.sgst], ['C.GST', b.cgst], ['एकूण', b.total], ['जमा', b.paid], ['बाकी', b.total - b.paid]].map(([k, v]) => <tr key={k}><th colSpan="6">{k}</th><th>{rs(v)}</th></tr>)}</tfoot></table>
+      <tfoot>{[['साहित्य रक्कम', b.total - b.sgst - b.cgst + +b.discount], ['सूट', b.discount], ['करपात्र रक्कम', b.total - b.sgst - b.cgst], ['S.GST', b.sgst], ['C.GST', b.cgst], ['एकूण', b.total], ['जमा', b.paid], ['बाकी', b.total - b.paid]].map(([k, v]) => <tr key={k}><th colSpan="6">{k}</th><th>{rs(v)}</th></tr>)}</tfoot></table>
     <p>अक्षरी रुपये : ______________________________</p>
     <div className="bill-top sign"><span>माल घेणाऱ्याची सही</span><span>शिवंम सेल्स ॲण्ड सर्व्हिसेस करिता</span></div>
   </div>
@@ -211,7 +223,7 @@ function Mic({ field = 'name', digits }) {
     setOn(true); r.start()
   }}>{on ? 'ऐकत आहे…' : '🎤 बोला'}</button>
 }
-const label = i => [i.name, i.size, i.length].filter(Boolean).join(' ')
+const label = i => [i.name, i.company, i.size, i.length, i.grade, i.hp && i.hp + ' HP', i.stage && i.stage + ' स्टेज'].filter(Boolean).join(' ')
 
 function Login() {
   const { run, busy, msg } = useRun()
