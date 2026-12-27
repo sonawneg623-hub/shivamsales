@@ -24,6 +24,7 @@ class Item(BaseModel):
     subcategory: str = ""
     bundle_length: float = Field(0, ge=0)
     bundle_price: float = Field(0, ge=0)
+    alt_price: float = Field(0, ge=0)
     unit: str
     price: float = Field(ge=0)
     active: bool = True
@@ -41,7 +42,7 @@ class Customer(BaseModel):
     village: str = ""
 class Line(BaseModel):
     item_id: int
-    bundle: bool = False
+    mode: str = ""
     qty: float = Field(gt=0)
 class Bill(BaseModel):
     customer_id: int
