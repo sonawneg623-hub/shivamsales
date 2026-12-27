@@ -82,12 +82,39 @@ function useCatalog(items) {
   return { bar, shown: inCat.filter(i => !sub || i.subcategory === sub) }
 }
 
+const groups = list => Object.values(list.reduce((g, i) => { (g[i.parent_id ?? i.id] ||= []).push(i); return g }, {}))
+const title = i => [i.name, i.company].filter(Boolean).join(' ')
+const variantText = i => [i.size, i.length, i.grade, i.hp && i.hp + ' HP', i.stage && i.stage + ' स्टेज'].filter(Boolean).join(' · ') || 'मूळ'
+
+// a variant is stored as its own stock row, linked to one product by parent_id
+function VariantForm({ base, v, reload, close }) {
+  const { run, busy, msg } = useRun()
+  const field = (name, text, type = 'text') => <input name={name} type={type} step="0.01" min={type === 'number' ? 0 : undefined} placeholder={text} defaultValue={v?.[name] || ''} />
+  return <>{msg}<Form busy={busy} label={v ? 'प्रकार जतन करा' : 'प्रकार जोडा'} onSave={({ stock, ...d }) => run(async () => {
+    if (!d.size && !d.grade && !d.length && !d.hp && !d.stage) throw new Error('साईज किंवा क्वालिटी भरा')
+    for (const k of ['price', 'alt_price', 'bundle_length', 'bundle_price']) d[k] = +d[k] || 0
+    const body = { ...(v || base), ...d, parent_id: v ? v.parent_id : base.parent_id ?? base.id }
+    const rows = await api(v ? '/items/' + v.id : '/items', body, v ? 'PUT' : 'POST')
+    try { if (+stock) await api(`/items/${rows[0].id}/stock`, { qty: +stock }) } finally { await reload(); close() }
+  })}>
+    {field('size', 'साईज (इंच / मिमी)')}{field('grade', 'क्वालिटी / गेज')}{field('length', 'लांबी')}
+    {base.category === 'पंप व मोटार' && <>{field('hp', 'HP')}{field('stage', 'स्टेज')}</>}
+    {field('price', `दर प्रति ${base.unit} (₹)`, 'number')}
+    {FEET[base.unit] && field('alt_price', `दर प्रति ${base.unit === 'फूट' ? 'मीटर' : 'फूट'} (₹)`, 'number')}
+    {field('bundle_length', `१ बंडल = किती ${base.unit}`, 'number')}{field('bundle_price', 'दर प्रति बंडल', 'number')}
+    <input name="stock" type="number" step="0.01" min="0" placeholder={v ? 'नवीन आवक' : 'साठा'} />
+  </Form><button type="button" className="ghost" onClick={close}>रद्द करा</button></>
+}
+
 function Items({ items, reload }) {
   const { run, busy, msg } = useRun()
-  const [edit, setEdit] = useState(null), [led, setLed] = useState(null), [q, setQ] = useState('')
+  const [vf, setVf] = useState(null), [edit, setEdit] = useState(null), [led, setLed] = useState(null), [q, setQ] = useState('')
   const [cat, setCat] = useState(''), [unit, setUnit] = useState('नग'), { bar, shown } = useCatalog(items)
   const save = (v, f) => run(async () => {
     if (v.qtyUnit === 'bundle' && !+v.bundle_length) throw new Error('एका बंडलमधील लांबी भरा')
+    if (!edit?.id && items.some(i => i.name.trim() === v.name.trim() && i.category === v.category && (i.company || '') === v.company)) throw new Error('हे साहित्य आधीच आहे. त्यामध्ये "+ प्रकार" वापरा')
+    if (edit?.id) for (const x of items.filter(x => x.id !== edit.id && (x.parent_id ?? x.id) === (edit.parent_id ?? edit.id)))
+      await api('/items/' + x.id, { ...x, name: v.name, company: v.company, category: v.category, subcategory: v.subcategory, unit: v.unit, hsn: v.hsn, gst: +v.gst }, 'PUT')
     const rows = await api(edit?.id ? '/items/' + edit.id : '/items', { ...v, price: +v.price, gst: +v.gst, bundle_length: +v.bundle_length || 0, bundle_price: +v.bundle_price || 0, alt_price: +v.alt_price || 0 }, edit?.id ? 'PUT' : 'POST')
     if (+v.qty) await api(`/items/${rows[0].id}/stock`, { qty: +v.qty * (v.qtyUnit === 'bundle' ? +v.bundle_length : 1) })
     f.reset(); setEdit(null); setCat(''); setUnit('नग'); await reload()
@@ -133,12 +160,21 @@ function Items({ items, reload }) {
       </Form>{edit && <button className="ghost" onClick={() => setEdit(null)}>रद्द करा</button>}</section>
     {bar}
     <input className="search" placeholder="साहित्य शोधा" value={q} onChange={e => setQ(e.target.value)} />
-    {shown.filter(i => (label(i) + i.category + i.subcategory).toLowerCase().includes(q.toLowerCase())).map(i => <div className="card item" key={i.id}>
-      <div><b>{label(i)}</b><br /><small>{i.category} › {i.subcategory}</small><br /><small className={i.stock > 0 ? 'instock' : 'due'}>{i.stock > 0 ? `साठा: ${stockText(i)}` : 'उपलब्ध नाही'}</small></div><b>{rs(i.price)} / {i.unit}</b>
-      <div className="actions"><button className="ghost" onClick={() => { setCat(i.category); setUnit(i.unit); setEdit({ ...i, id: undefined, from: i.id, size: '', length: '', alt_price: 0, bundle_price: 0, grade: '', hp: '', stage: '', price: '' }); scrollTo(0, 0) }}>+ प्रकार</button><button className="ghost" onClick={() => open(i)}>खातेवही</button>
-        <button className="ghost" onClick={() => { setEdit(i); setCat(i.category); setUnit(i.unit); scrollTo(0, 0) }}>बदला</button>
-        <button className="danger" disabled={busy} onClick={() => confirm(label(i) + ' काढायचे?') && run(async () => { await api('/items/' + i.id, null, 'DELETE'); setEdit(null); await reload() })}>काढा</button></div>
-    </div>)}</>
+    {groups(items).filter(g => g.some(i => shown.includes(i)) && g.some(i => (label(i) + i.category + i.subcategory).toLowerCase().includes(q.toLowerCase()))).map(g => {
+      const p = g[0], key = p.parent_id ?? p.id
+      return <div className="card" key={key}>
+        <div className="item"><div><b>{title(p)}</b><br /><small>{p.category} › {p.subcategory} · {num(g.length)} प्रकार</small></div>
+          <div className="actions"><button className="ghost" onClick={() => { setEdit(p); setCat(p.category); setUnit(p.unit); scrollTo(0, 0) }}>साहित्य बदला</button>
+            <button onClick={() => setVf({ key })}>+ प्रकार</button></div></div>
+        {g.map(i => <div className="variant" key={i.id}>
+          <div><b>{variantText(i)}</b><br /><small className={i.stock > 0 ? 'instock' : 'due'}>{i.stock > 0 ? `साठा: ${stockText(i)}` : 'उपलब्ध नाही'}</small></div>
+          <b>{rs(i.price)} / {i.unit}</b>
+          <div className="actions"><button className="ghost" onClick={() => open(i)}>खातेवही</button><button className="ghost" onClick={() => setVf({ key, v: i })}>बदला</button>
+            <button className="danger" disabled={busy} onClick={() => confirm(label(i) + ' काढायचे?') && run(async () => { await api('/items/' + i.id, null, 'DELETE'); setEdit(null); setVf(null); await reload() })}>काढा</button></div>
+        </div>)}
+        {vf?.key === key && <VariantForm key={vf.v?.id ?? 'new'} base={p} v={vf.v} reload={reload} close={() => setVf(null)} />}
+      </div>
+    })}</>
 }
 
 function StockRegister({ items, reload }) {
@@ -147,7 +183,7 @@ function StockRegister({ items, reload }) {
   const { bar, shown } = useCatalog(items)
   const list = shown.filter(i => label(i).toLowerCase().includes(q.toLowerCase()) && (!only || i.stock <= 0))
   return <>{msg}<h2>दुकानातील साठा</h2>
-    <div className="stats"><Stat label="एकूण साहित्य" value={num(items.length)} /><Stat label="संपलेले" due value={num(items.filter(i => i.stock <= 0).length)} />
+    <div className="stats"><Stat label="एकूण साहित्य" value={num(groups(items).length)} /><Stat label="संपलेले" due value={num(items.filter(i => i.stock <= 0).length)} />
       <Stat label="साठ्याची विक्री किंमत" value={<Count v={items.reduce((s, i) => s + i.stock * i.price, 0)} />} /></div>
     {bar}
     <div className="row noprint"><input placeholder="साहित्य शोधा" value={q} onChange={e => setQ(e.target.value)} />
@@ -218,7 +254,7 @@ function QuickAdd({ reload }) {
 function NewBill({ items, customers, reload, open }) {
   const { run, busy, msg } = useRun()
   const [cust, setCust] = useState(''), [lines, setLines] = useState([]), [paid, setPaid] = useState(''), [disc, setDisc] = useState(''), [pct, setPct] = useState(true)
-  const [pick, setPick] = useState(''), [mode, setMode] = useState('')
+  const [pick, setPick] = useState(''), [mode, setMode] = useState(''), [prod, setProd] = useState('')
   const sel = items.find(x => x.id === +pick), m = sel && modes(sel).includes(mode) ? mode : ''
   const { bar, shown } = useCatalog(items)
   const r2 = x => Math.round((x + 1e-9) * 100) / 100
@@ -252,9 +288,12 @@ function NewBill({ items, customers, reload, open }) {
       const base = Math.round(+v.qty * times * 100) / 100
       const used = lines.reduce((s, l) => s + (l.id === i?.id ? l.base : 0), 0)
       if (!i || used + base > i.stock) throw new Error(`${i ? label(i) : 'साहित्य'} उपलब्ध नाही (शिल्लक: ${num(i?.stock ?? 0)})`)
-      setLines([...lines.map(l => l.id === i.id && l.mode === unitSold ? { ...l, price: i[key] } : l), { ...i, qty: +v.qty, base, mode: unitSold, price: i[key], unit: unitSold }]); f.reset(); setPick(''); setMode('')
+      setLines([...lines.map(l => l.id === i.id && l.mode === unitSold ? { ...l, price: i[key] } : l), { ...i, qty: +v.qty, base, mode: unitSold, price: i[key], unit: unitSold }]); f.reset(); setPick(''); setMode(''); setProd('')
     })}>
-      <select name="item" required value={pick} onChange={e => { setPick(e.target.value); setMode('') }}><option value="">साहित्य निवडा</option>{shown.map(i => <option key={i.id} value={i.id}>{label(i)} — {rs(i.price)}/{i.unit}{i.bundle_price > 0 && `, ${rs(i.bundle_price)}/बंडल`} {i.stock > 0 ? '' : '(उपलब्ध नाही)'}</option>)}</select>
+      <select required value={prod} onChange={e => { const g = groups(items).find(g => String(g[0].parent_id ?? g[0].id) === e.target.value); setProd(e.target.value); setPick(g?.length === 1 ? String(g[0].id) : ''); setMode('') }}>
+        <option value="">साहित्य निवडा</option>{groups(shown).map(g => <option key={g[0].id} value={g[0].parent_id ?? g[0].id}>{title(g[0])} ({g[0].subcategory})</option>)}</select>
+      <select name="item" required value={pick} onChange={e => { setPick(e.target.value); setMode('') }}><option value="">प्रकार निवडा</option>
+        {items.filter(i => String(i.parent_id ?? i.id) === prod).map(i => <option key={i.id} value={i.id}>{variantText(i)} — {rs(i.price)}/{i.unit}{i.stock > 0 ? '' : ' (उपलब्ध नाही)'}</option>)}</select>
       <select name="mode" required value={m} onChange={e => setMode(e.target.value)}><option value="">कसे विकायचे?</option>
         {sel && modes(sel).map(x => <option key={x} value={x}>{x} प्रमाणे</option>)}</select>
       <input name="qty" type="number" step="0.01" min="0.01" placeholder={m ? `किती ${m}` : 'प्रमाण'} required />

@@ -25,6 +25,7 @@ class Item(BaseModel):
     bundle_length: float = Field(0, ge=0)
     bundle_price: float = Field(0, ge=0)
     alt_price: float = Field(0, ge=0)
+    parent_id: int | None = None
     unit: str
     price: float = Field(ge=0)
     active: bool = True
@@ -62,7 +63,7 @@ def items(): return sb.table("items").select("*").eq("active", True).order("cate
 @app.post("/items", **api)
 def add_item(x: Item): return sb.table("items").insert(x.model_dump()).execute().data
 @app.put("/items/{id}", **api)
-def edit_item(id: int, x: Item): return sb.table("items").update(x.model_dump()).eq("id", id).execute().data
+def edit_item(id: int, x: Item): return sb.table("items").update(x.model_dump(exclude=None if "parent_id" in x.model_fields_set else {"parent_id"})).eq("id", id).execute().data
 
 @app.get("/customers", **api)
 def customers(): return sb.table("customer_balances").select("*").eq("active", True).order("name").execute().data
