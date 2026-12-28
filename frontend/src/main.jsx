@@ -410,3 +410,17 @@ function App() {
   </main></>
 }
 createRoot(document.getElementById('root')).render(<App />)
+
+// mouse wheel and arrow keys move a focused number box in whole steps (1, 2, 3); decimals can still be typed
+function stepWhole(e, up) {
+  const el = e.target
+  if (el.type !== 'number' || el !== document.activeElement) return
+  e.preventDefault()
+  const v = Number(el.value) || 0, next = up ? Math.floor(v) + 1 : Math.ceil(v) - 1
+  if ((el.min !== '' && next < +el.min) || (el.max !== '' && next > +el.max)) return
+  // native setter + input event, so React state (totals, discount) updates too
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, next)
+  el.dispatchEvent(new Event('input', { bubbles: true }))
+}
+addEventListener('wheel', e => e.deltaY && stepWhole(e, e.deltaY < 0), { passive: false })
+addEventListener('keydown', e => (e.key === 'ArrowUp' || e.key === 'ArrowDown') && stepWhole(e, e.key === 'ArrowUp'))
