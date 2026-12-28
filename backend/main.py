@@ -1,4 +1,5 @@
 import os
+from datetime import datetime
 from fastapi import FastAPI, Depends, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
@@ -119,3 +120,22 @@ def stock(id: int, x: Stock):
     except Exception:
         raise HTTPException(400, "साठा बदलता आला नाही")
     return {"ok": True}
+
+def fetch_all(query):
+    rows = []
+    while True:
+        page = query().range(len(rows), len(rows) + 999).execute().data
+        rows += page
+        if len(page) < 1000:
+            return rows
+
+@app.get("/customers/{id}/payments", **api)
+def payment_history(id: int):
+    return sb.table("payments").select("*").eq("customer_id", id).order("id", desc=True).execute().data
+
+@app.get("/analytics", **api)
+def analytics(start: datetime, end: datetime):
+    def between(table, columns):
+        return fetch_all(lambda: sb.table(table).select(columns).gte("created_at", start.isoformat())
+                         .lt("created_at", end.isoformat()).order("id", desc=True))
+    return {"bills": between("bills", "*, customers(name)"), "payments": between("payments", "*")}

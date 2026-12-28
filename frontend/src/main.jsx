@@ -61,11 +61,15 @@ const CATALOG = Object.fromEntries(Object.entries(sheet).map(([c, subs]) => [c, 
 // category -> subcategory -> product name decides the unit (from the product sheet)
 const unitFor = (c, s, name) => sheet[c]?.[s]?.names?.[name] || sheet[c]?.[s]?.unit || (c === 'पाईप' ? 'फूट' : 'नग')
 // stock is kept in feet; show it as full bundles + loose feet
-const stockText = i => i.bundle_length > 0
+const stockText = i => i.bundle_length > 0 && bundled(i)
   ? `${num(Math.floor(i.stock / i.bundle_length))} बंडल + ${num(Math.round((i.stock % i.bundle_length) * 100) / 100)} ${i.unit} (एकूण ${num(i.stock)})`
   : `${num(i.stock)} ${i.unit}`
 const FEET = { 'फूट': 1, 'मीटर': 3.28084 }
-const modes = i => FEET[i.unit] ? ['मीटर', 'फूट', 'बंडल'] : i.category === 'पंप व मोटार' ? [i.unit] : [...new Set([i.unit, ...(i.bundle_length > 0 ? ['बंडल'] : [])])]
+// bundles exist only for drip pipe, garden pipe and cable
+const isCable = sub => sub === 'केबल' || sub === 'वायर व केबल'
+const hasBundle = (cat, sub, name = '') => isCable(sub) || (cat === 'ठिबक सिंचन' && sub === 'ठिबक पाईप व लॅटरल') || /garden|गार्डन/i.test(name)
+const bundled = i => hasBundle(i.category, i.subcategory, i.name)
+const modes = i => FEET[i.unit] ? ['मीटर', 'फूट', ...(bundled(i) ? ['बंडल'] : [])] : [i.unit]
 const rateKey = (i, m) => m === i.unit ? 'price' : m === 'बंडल' ? 'bundle_price' : 'alt_price'
 const factor = (i, m) => m === i.unit ? 1 : m === 'बंडल' ? i.bundle_length : FEET[m] / FEET[i.unit]
 function useRoute() {
@@ -92,7 +96,7 @@ const variantText = i => [i.size, i.length, i.grade, i.hp && i.hp + ' HP', i.sta
 // a variant is stored as its own stock row, linked to one product by parent_id
 function VariantForm({ base, v, reload, close }) {
   const { run, busy, msg } = useRun()
-  const field = (name, text, type = 'text') => <input name={name} type={type} step="0.01" min={type === 'number' ? 0 : undefined} placeholder={text} defaultValue={v?.[name] || ''} />
+  const field = (name, text, type = 'text', required) => <input required={required} name={name} type={type} step="0.01" min={type === 'number' ? 0 : undefined} placeholder={text} defaultValue={v?.[name] || ''} />
   return <>{msg}<Form busy={busy} label={v ? 'प्रकार जतन करा' : 'प्रकार जोडा'} onSave={({ stock, ...d }) => run(async () => {
     if (!d.size && !d.grade && !d.length && !d.hp && !d.stage) throw new Error('साईज किंवा क्वालिटी भरा')
     for (const k of ['price', 'alt_price', 'bundle_length', 'bundle_price']) d[k] = +d[k] || 0
@@ -103,8 +107,8 @@ function VariantForm({ base, v, reload, close }) {
     {field('size', 'साईज (इंच / मिमी)')}{field('grade', 'क्वालिटी / गेज')}{field('length', 'लांबी')}
     {base.category === 'पंप व मोटार' && <>{field('hp', 'HP')}{field('stage', 'स्टेज')}</>}
     {field('price', `दर प्रति ${base.unit} (₹)`, 'number')}
-    {FEET[base.unit] && field('alt_price', `दर प्रति ${base.unit === 'फूट' ? 'मीटर' : 'फूट'} (₹)`, 'number')}
-    {field('bundle_length', `१ बंडल = किती ${base.unit}`, 'number')}{field('bundle_price', 'दर प्रति बंडल', 'number')}
+    {FEET[base.unit] && field('alt_price', `दर प्रति ${base.unit === 'फूट' ? 'मीटर' : 'फूट'} (₹)`, 'number', isCable(base.subcategory))}
+    {hasBundle(base.category, base.subcategory, base.name) && <>{field('bundle_length', `१ बंडल = किती ${base.unit}`, 'number')}{field('bundle_price', 'दर प्रति बंडल', 'number')}</>}
     <input name="stock" type="number" step="0.01" min="0" placeholder={v ? 'नवीन आवक' : 'साठा'} />
   </Form><button type="button" className="ghost" onClick={close}>रद्द करा</button></>
 }
@@ -153,14 +157,14 @@ function Items({ items, reload }) {
           <datalist id="hps">{['1', '1.5', '3', '5'].map(x => <option key={x} value={x} />)}</datalist>
           <input name="stage" placeholder="स्टेज" defaultValue={edit?.stage} /></>}
         <input name="qty" type="number" step="0.01" min="0" placeholder={edit?.id ? 'नवीन आवक नग / फूट' : 'किती साठा आहे (नग / फूट)'} />
-        {(FEET[unit] || unit === 'रोल') && <><select name="qtyUnit"><option value="unit">साठा फूट / नग मध्ये</option><option value="bundle">साठा बंडल मध्ये</option></select>
+        {hasBundle(cat, sub, pname) && <><select name="qtyUnit"><option value="unit">साठा फूट / नग मध्ये</option><option value="bundle">साठा बंडल मध्ये</option></select>
         <input name="bundle_length" type="number" step="0.01" min="0" placeholder="१ बंडल = किती फूट" defaultValue={edit?.bundle_length || ''} />
         <input name="bundle_price" type="number" step="0.01" min="0" placeholder="दर प्रति बंडल (₹)" defaultValue={edit?.bundle_price || ''} /></>}
         <input name="hsn" placeholder="HSN कोड" defaultValue={edit?.hsn} />
         <input name="gst" type="number" step="0.01" min="0" max="40" placeholder="GST %" defaultValue={edit?.gst} />
         <select name="unit" value={unit} onChange={e => setUnit(e.target.value)}>{['नग', 'मीटर', 'फूट', 'सेट', 'रोल', 'बंडल', 'किलो'].map(c => <option key={c}>{c}</option>)}</select>
         <input name="price" type="number" step="0.01" min="0" placeholder={`दर प्रति ${unit} (₹)`} defaultValue={edit?.price} required />
-        {FEET[unit] && <input name="alt_price" type="number" step="0.01" min="0" placeholder={`दर प्रति ${unit === 'फूट' ? 'मीटर' : 'फूट'} (₹)`} defaultValue={edit?.alt_price || ''} />}
+        {FEET[unit] && <input required={isCable(sub)} name="alt_price" type="number" step="0.01" min="0" placeholder={`दर प्रति ${unit === 'फूट' ? 'मीटर' : 'फूट'} (₹)`} defaultValue={edit?.alt_price || ''} />}
       </Form>{edit && <button className="ghost" onClick={() => setEdit(null)}>रद्द करा</button>}</section>
     {bar}
     <input className="search" placeholder="साहित्य शोधा" value={q} onChange={e => setQ(e.target.value)} />
@@ -168,7 +172,7 @@ function Items({ items, reload }) {
       const p = g[0], key = p.parent_id ?? p.id
       return <div className="card" key={key}>
         <div className="item"><div><b>{title(p)}</b><br /><small>{p.category} › {p.subcategory} · {num(g.length)} प्रकार</small></div>
-          <div className="actions"><button className="ghost" onClick={() => { setEdit(p); setCat(p.category); setSub(p.subcategory); setUnit(p.unit); scrollTo(0, 0) }}>साहित्य बदला</button>
+          <div className="actions"><button className="ghost" onClick={() => { setEdit(p); setPname(p.name); setCat(p.category); setSub(p.subcategory); setUnit(p.unit); scrollTo(0, 0) }}>साहित्य बदला</button>
             <button onClick={() => setVf({ key })}>+ प्रकार</button></div></div>
         {g.map(i => <div className="variant" key={i.id}>
           <div><b>{variantText(i)}</b><br /><small className={i.stock > 0 ? 'instock' : 'due'}>{i.stock > 0 ? `साठा ${stockText(i)}` : 'उपलब्ध नाही'}</small></div>
@@ -197,19 +201,50 @@ function StockRegister({ items, reload }) {
       <span className={'badge ' + (i.stock > 0 ? 'ok' : 'no')}>{i.stock > 0 ? stockText(i) : 'उपलब्ध नाही'}</span>
       <form className="noprint" onSubmit={e => { e.preventDefault(); const f = e.target; run(async () => { const price = +f.price.value; if (price > 0) await api('/items/' + i.id, { ...i, price }, 'PUT'); if (+f.qty.value) await api(`/items/${i.id}/stock`, { qty: +f.qty.value * (f.mode?.value === 'bundle' ? i.bundle_length : 1) }); f.reset(); await reload() }) }}>
         <input name="qty" type="number" step="0.01" placeholder="आवक" />
-        {i.bundle_length > 0 && <select name="mode"><option value="unit">{i.unit}</option><option value="bundle">बंडल</option></select>}
+        {i.bundle_length > 0 && bundled(i) && <select name="mode"><option value="unit">{i.unit}</option><option value="bundle">बंडल</option></select>}
         <input name="price" type="number" step="0.01" min="0" placeholder={'दर ' + rs(i.price)} /><button disabled={busy}>जमा</button></form>
     </div>)}{!list.length && <p>साहित्य सापडले नाही.</p>}</section></>
 }
 
+const dateTime = d => new Date(d).toLocaleString('mr-IN', { dateStyle: 'medium', timeStyle: 'short' })
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
+function Analytics({ open }) {
+  const { run, busy, msg } = useRun()
+  const today = ymd(new Date()), month = today.slice(0, 8) + '01'
+  const [range, setRange] = useState([today, today]), [data, setData] = useState(null)
+  const [from, to] = range
+  useEffect(() => {
+    if (!from || !to || from > to) return
+    const start = new Date(from + 'T00:00:00'), end = new Date(to + 'T00:00:00'); end.setDate(end.getDate() + 1)
+    setData(null)
+    run(async () => setData(await api(`/analytics?start=${start.toISOString()}&end=${end.toISOString()}`)))
+  }, [from, to])
+  const sum = (list, f) => list.reduce((s, x) => s + f(x), 0)
+  const tab = (text, a) => <button className={'chip' + (from === a && to === today ? ' on' : '')} onClick={() => setRange([a, today])}>{text}</button>
+  return <>{msg}<h2>विक्री अहवाल</h2>
+    <div className="chips">{tab('आज', today)}{tab('या महिन्यात', month)}</div>
+    <div className="row"><label>पासून <input type="date" value={from} max={today} onChange={e => setRange([e.target.value, to])} /></label>
+      <label>पर्यंत <input type="date" value={to} max={today} onChange={e => setRange([from, e.target.value])} /></label></div>
+    {from > to && <p className="err">"पासून" तारीख "पर्यंत" तारखेनंतर असू शकत नाही</p>}
+    {busy && <p>लोड होत आहे…</p>}
+    {data && <>
+      <div className="stats"><Stat label="एकूण विक्री" value={<Count v={sum(data.bills, b => +b.total)} />} /><Stat label="बिलांची संख्या" value={num(data.bills.length)} /></div>
+      <div className="stats"><Stat label="बिल करताना जमा" value={rs(sum(data.bills, b => +b.paid))} /><Stat label="या बिलांची उधारी" due value={rs(sum(data.bills, b => b.total - b.paid))} />
+        <Stat label="उधारी वसुली" value={rs(sum(data.payments, x => +x.amount))} /></div>
+      <section className="card">{data.bills.map(b => <div className="variant" key={b.id}><span>{dateTime(b.created_at)}</span><b>{b.customers.name}</b><span>{rs(b.total)}</span>
+        <button className="ghost" onClick={() => run(async () => open(await api('/bills/' + b.id)))}>पहा</button></div>)}
+        {!data.bills.length && <p>या कालावधीत विक्री नाही.</p>}</section></>}</>
+}
+
 function Customers({ customers, reload, open }) {
   const { run, busy, msg } = useRun()
-  const [edit, setEdit] = useState(null), [sel, setSel] = useState(null), [bills, setBills] = useState([]), [q, setQ] = useState('')
+  const [edit, setEdit] = useState(null), [sel, setSel] = useState(null), [bills, setBills] = useState([]), [pays, setPays] = useState([]), [q, setQ] = useState('')
   const save = (v, f) => run(async () => {
     await api(edit ? '/customers/' + edit.id : '/customers', v, edit ? 'PUT' : 'POST')
     f.reset(); setEdit(null); await reload()
   })
-  const show = c => run(async () => { setSel(c.id); setBills([]); setBills(await api(`/customers/${c.id}/bills`)) })
+  const show = c => run(async () => { setSel(c.id); setBills([]); setPays([]); setBills(await api(`/customers/${c.id}/bills`)); setPays(await api(`/customers/${c.id}/payments`)) })
   return <>{msg}
     <div className="stats"><Stat label="ग्राहक" value={num(customers.length)} />
       <Stat label="एकूण येणे बाकी" due value={<Count v={customers.reduce((s, c) => s + Math.max(0, c.balance), 0)} />} /></div>
@@ -226,10 +261,14 @@ function Customers({ customers, reload, open }) {
           <button className="ghost" onClick={() => { setEdit(c); scrollTo(0, 0) }}>बदला</button>
           <button className="danger" disabled={busy} onClick={() => confirm(c.name + ' काढायचे?') && run(async () => { await api('/customers/' + c.id, null, 'DELETE'); setEdit(null); await reload() })}>काढा</button></div></div>
       {sel === c.id && <>
-        <Form busy={busy} label="रक्कम जमा करा" onSave={(v, f) => run(async () => { await api('/payments', { customer_id: c.id, amount: +v.amount }); f.reset(); await reload() })}>
+        <Form busy={busy} label="रक्कम जमा करा" onSave={(v, f) => run(async () => { await api('/payments', { customer_id: c.id, amount: +v.amount }); f.reset(); setPays(await api(`/customers/${c.id}/payments`)); await reload() })}>
           <input name="amount" type="number" step="0.01" min="0.01" placeholder="जमा रक्कम" required /></Form>
-        {bills.map(b => <div className="row" key={b.id}><button className="ghost" onClick={() => run(async () => open(await api('/bills/' + b.id)))}>बिल क्र. {num(b.id)}</button>
-          <span>{date(b.created_at)} — {rs(b.total)}</span></div>)}
+        <h2>जमा रक्कम इतिहास</h2>
+        {!pays.length && <p>अजून रक्कम जमा नाही.</p>}
+        {pays.map(x => <div className="variant" key={x.id}><span>{dateTime(x.created_at)}</span><b className="instock">{rs(x.amount)}</b></div>)}
+        <h2>बिले</h2>
+        {bills.map(b => <div className="variant" key={b.id}><button className="ghost" onClick={() => run(async () => open(await api('/bills/' + b.id)))}>बिल क्र. {num(b.id)}</button>
+          <span>{dateTime(b.created_at)}</span><span>{rs(b.total)} · भरले {rs(b.paid)}</span></div>)}
       </>}
     </div>)}</>
 }
@@ -298,10 +337,11 @@ function NewBill({ items, customers, reload, open }) {
         <option value="">साहित्य निवडा</option>{groups(shown).map(g => <option key={g[0].id} value={g[0].parent_id ?? g[0].id}>{title(g[0])} ({g[0].subcategory})</option>)}</select>
       <select name="item" required value={pick} onChange={e => { setPick(e.target.value); setMode('') }}><option value="">प्रकार निवडा</option>
         {items.filter(i => String(i.parent_id ?? i.id) === prod).map(i => <option key={i.id} value={i.id}>{variantText(i)} — {rs(i.price)}/{i.unit}{i.stock > 0 ? '' : ' (उपलब्ध नाही)'}</option>)}</select>
-      <select name="mode" required value={m} onChange={e => setMode(e.target.value)}><option value="">कसे विकायचे?</option>
-        {sel && modes(sel).map(x => <option key={x} value={x}>{x} प्रमाणे</option>)}</select>
+      {sel && <fieldset className="ask"><legend>कशात हवे?</legend>{modes(sel).map(x => <label key={x} className={m === x ? 'on' : ''}>
+        <input type="radio" name="mode" value={x} required checked={m === x} onChange={() => setMode(x)} />
+        {x} <small>{sel[rateKey(sel, x)] > 0 ? rs(sel[rateKey(sel, x)]) : 'दर नाही'}</small></label>)}</fieldset>}
       <input key={pick} name="qty" defaultValue={sel?.category === 'पंप व मोटार' ? 1 : ''} type="number" step="0.01" min="0.01" placeholder={m ? `किती ${m}` : 'प्रमाण'} required />
-      {sel && (sel.category === 'पाईप' || sel.subcategory === 'केबल') && !FEET[sel.unit] && <p className="err">मीटर / फूट / बंडल साठी साहित्य > साहित्य बदला मध्ये युनिट "फूट" किंवा "मीटर" निवडा</p>}
+      {sel && (sel.category === 'पाईप' || sel.subcategory === 'केबल') && !FEET[sel.unit] && <p className="err">मीटर / फूट साठी साहित्य > साहित्य बदला मध्ये युनिट "फूट" किंवा "मीटर" निवडा</p>}
       <input name="rate" type="number" step="0.01" min="0" placeholder={m ? `दर प्रति ${m}: ${sel[rateKey(sel, m)] > 0 ? rs(sel[rateKey(sel, m)]) : 'ठरलेला नाही'}` : 'दर'} />
       <input name="restock" type="number" step="0.01" min="0" placeholder="साठा कमी असल्यास आवक भरा" />
     </Form>
@@ -394,7 +434,7 @@ function App() {
   useEffect(() => { const { data } = sb.auth.onAuthStateChange((_, s) => setSession(s)); return () => data.subscription.unsubscribe() }, [])
   useEffect(() => { if (session) run(reload) }, [session?.user.id])
   const [hash, go] = useRoute()
-  const ROUTES = { bill: 'बिल', history: 'बिल इतिहास', stock: 'साठा', items: 'साहित्य', customers: 'ग्राहक व उधारी' }
+  const ROUTES = { bill: 'बिल', history: 'बिल इतिहास', stock: 'साठा', items: 'साहित्य', customers: 'ग्राहक व उधारी', analytics: 'विक्री' }
   const [, page = 'bill', id] = hash.split('/')
   const tab = ROUTES[page] || 'बिल', setTab = t => go(Object.keys(ROUTES).find(k => ROUTES[k] === t))
   const open = b => { setBill(b); go('invoice/' + b.id) }
@@ -402,10 +442,10 @@ function App() {
   const props = { items, customers, reload, open }
   return <><header><h1>शिवम सेल्स</h1><small>बोअरवेल पंप · पाईप · ठिबक सिंचन</small></header><main>
     {!session ? <Login /> : page === 'invoice' ? (bill?.id === +id ? <BillView b={bill} close={() => history.back()} /> : <>{msg}<p>लोड होत आहे…</p><button className="ghost" onClick={() => go('history')}>मागे</button></>) : <>
-      <nav>{['बिल', 'बिल इतिहास', 'साठा', 'साहित्य', 'ग्राहक व उधारी'].map(t => <button key={t} className={t === tab ? 'on' : ''} onClick={() => setTab(t)}><svg viewBox="0 0 24 24"><path d={{ 'बिल': 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6', 'बिल इतिहास': 'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0', 'साठा': 'M3 8l9-5 9 5v9l-9 5-9-5zM3 8l9 5 9-5M12 13v9', 'साहित्य': 'M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z', 'ग्राहक व उधारी': 'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21c1-5 15-5 16 0' }[t]} /></svg> {t}</button>)}
+      <nav>{['बिल', 'बिल इतिहास', 'साठा', 'साहित्य', 'ग्राहक व उधारी', 'विक्री'].map(t => <button key={t} className={t === tab ? 'on' : ''} onClick={() => setTab(t)}><svg viewBox="0 0 24 24"><path d={{ 'बिल': 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6', 'बिल इतिहास': 'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0', 'साठा': 'M3 8l9-5 9 5v9l-9 5-9-5zM3 8l9 5 9-5M12 13v9', 'साहित्य': 'M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z', 'विक्री': 'M4 20V10M10 20V4M16 20v-7M3 20h18', 'ग्राहक व उधारी': 'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21c1-5 15-5 16 0' }[t]} /></svg> {t}</button>)}
         <button onClick={() => sb.auth.signOut()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H5v16h4M16 8l4 4-4 4M20 12H9" /></svg> बाहेर पडा</button></nav>
       {msg}
-      <div className="page" key={tab}>{tab === 'बिल' ? <NewBill {...props} /> : tab === 'बिल इतिहास' ? <History open={open} /> : tab === 'साठा' ? <StockRegister {...props} /> : tab === 'साहित्य' ? <Items {...props} /> : <Customers {...props} />}</div>
+      <div className="page" key={tab}>{tab === 'बिल' ? <NewBill {...props} /> : tab === 'बिल इतिहास' ? <History open={open} /> : tab === 'विक्री' ? <Analytics open={open} /> : tab === 'साठा' ? <StockRegister {...props} /> : tab === 'साहित्य' ? <Items {...props} /> : <Customers {...props} />}</div>
     </>}
   </main></>
 }
