@@ -260,6 +260,8 @@ function Customers({ customers, reload, open }) {
         <div className="actions"><button className="ghost" onClick={() => show(c)}>खाते</button>
           <button className="ghost" onClick={() => { setEdit(c); scrollTo(0, 0) }}>बदला</button>
           <button className="danger" disabled={busy} onClick={() => confirm(c.name + ' काढायचे?') && run(async () => { await api('/customers/' + c.id, null, 'DELETE'); setEdit(null); await reload() })}>काढा</button></div></div>
+      {c.balance > 0 && <div className="row"><WaButton mobile={c.mobile} label="उधारीचा संदेश पाठवा"
+        text={`नमस्कार ${c.name},\nशिवम सेल्स अँड सर्व्हिसेस कडून: आपली ${rs(c.balance)} उधारी बाकी आहे. कृपया सोयीनुसार लवकर जमा करावी.\nधन्यवाद 🙏`} /></div>}
       {sel === c.id && <>
         <Form busy={busy} label="रक्कम जमा करा" onSave={(v, f) => run(async () => { await api('/payments', { customer_id: c.id, amount: +v.amount }); f.reset(); setPays(await api(`/customers/${c.id}/payments`)); await reload() })}>
           <input name="amount" type="number" step="0.01" min="0.01" placeholder="जमा रक्कम" required /></Form>
@@ -359,6 +361,37 @@ function NewBill({ items, customers, reload, open }) {
       })}>बिल तयार करा</button></div></>
 }
 
+// WhatsApp chat link for an Indian mobile number; empty when the number is not usable
+function waLink(mobile, text) {
+  let n = String(mobile || '').replace(/[०-९]/g, d => '०१२३४५६७८९'.indexOf(d)).replace(/\D/g, '').replace(/^0/, '')
+  if (n.length === 10) n = '91' + n
+  return /^91\d{10}$/.test(n) ? `https://wa.me/${n}?text=${encodeURIComponent(text)}` : ''
+}
+const WaButton = ({ mobile, text, label }) => {
+  const href = waLink(mobile, text)
+  return href ? <a className="wa" href={href} target="_blank" rel="noreferrer">{label}</a> : <small className="due">मोबाईल नंबर भरा</small>
+}
+const billText = b => `नमस्कार ${b.customers.name},\nशिवम सेल्स अँड सर्व्हिसेस\nबिल क्र. ${num(b.id)} (${new Date(b.created_at).toLocaleDateString('mr-IN')})\nएकूण: ${rs(b.total)}\nभरले: ${rs(b.paid)}\nया बिलाची बाकी: ${rs(b.total - b.paid)}\nधन्यवाद 🙏`
+
+function SharePdf({ b }) {
+  const { run, busy, msg } = useRun()
+  const share = () => run(async () => {
+    const [{ default: html2canvas }, { jsPDF }] = await Promise.all([import('html2canvas'), import('jspdf')])
+    await document.fonts.ready
+    // the bill is captured as a picture so Marathi letters stay correct
+    const canvas = await html2canvas(document.querySelector('.bill'), { scale: 2, windowWidth: 800, onclone: d => Object.assign(d.querySelector('.bill').style, { width: '600px', animation: 'none' }) })
+    const w = 134, h = canvas.height * w / canvas.width
+    const pdf = new jsPDF({ unit: 'mm', format: [148, Math.max(210, h + 14)] })
+    pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', 7, 7, w, h)
+    const file = new File([pdf.output('blob')], `bill-${b.id}.pdf`, { type: 'application/pdf' })
+    if (navigator.canShare?.({ files: [file] })) {
+      try { return await navigator.share({ files: [file] }) } catch (e) { if (e.name === 'AbortError') return }
+    }
+    pdf.save(file.name)
+  })
+  return <>{msg}<button className="wa" disabled={busy} onClick={share}>{busy ? 'PDF तयार होत आहे…' : 'PDF शेअर करा'}</button></>
+}
+
 const BillView = ({ b, close }) => <>
   <div className="bill">
     <div className="bill-top"><span>GSTN : 27AHUPM7230K1ZQ</span><span>॥ श्री गणेशा ॥</span><span>मो. ९८२२९७४५७५</span></div>
@@ -373,7 +406,7 @@ const BillView = ({ b, close }) => <>
     <p>अक्षरी रुपये : ______________________________</p>
     <div className="bill-top sign"><span>माल घेणाऱ्याची सही</span><span>शिवंम सेल्स ॲण्ड सर्व्हिसेस करिता</span></div>
   </div>
-  <div className="row noprint"><button onClick={() => window.print()}>प्रिंट / PDF</button><button className="ghost" onClick={close}>मागे</button></div></>
+  <div className="row noprint"><button onClick={() => window.print()}>प्रिंट / PDF</button><SharePdf b={b} /><WaButton mobile={b.customers.mobile} text={billText(b)} label="ग्राहकाला संदेश" /><button className="ghost" onClick={close}>मागे</button></div></>
 
 function History({ open }) {
   const { run, busy, msg } = useRun()

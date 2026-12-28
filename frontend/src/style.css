@@ -75,3 +75,4 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}input[type=num
 .ask{flex:1 1 100%;display:flex;gap:8px;flex-wrap:wrap;border:0;padding:0;margin:0}.ask legend{font-weight:600;margin-bottom:6px}
 .ask label{display:flex;align-items:center;gap:8px;padding:10px 16px;border:1px solid var(--line);border-radius:14px;background:#fff;cursor:pointer}.ask label.on{border-color:var(--green);background:#eaf4ec}.ask input{width:18px;height:18px}
 .login aside{justify-content:flex-end}
+button.wa,a.wa{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:12px;background:#128c4a;color:#fff;font-weight:600;text-decoration:none;transition:.2s}a.wa:hover{filter:brightness(1.1);transform:translateY(-1px)}
