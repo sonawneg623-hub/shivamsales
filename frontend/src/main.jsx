@@ -343,7 +343,7 @@ function NewBill({ items, customers, reload, open }) {
         <input type="radio" name="mode" value={x} required checked={m === x} onChange={() => setMode(x)} />
         {x} <small>{sel[rateKey(sel, x)] > 0 ? rs(sel[rateKey(sel, x)]) : 'दर नाही'}</small></label>)}</fieldset>}
       <input key={pick} name="qty" defaultValue={sel?.category === 'पंप व मोटार' ? 1 : ''} type="number" step="0.01" min="0.01" placeholder={m ? `किती ${m}` : 'प्रमाण'} required />
-      {sel && (sel.category === 'पाईप' || sel.subcategory === 'केबल') && !FEET[sel.unit] && <p className="err">मीटर / फूट साठी साहित्य > साहित्य बदला मध्ये युनिट "फूट" किंवा "मीटर" निवडा</p>}
+      {sel && (sel.category === 'पाईप' || sel.subcategory === 'केबल') && !FEET[sel.unit] && <p className="err">मीटर / फूट साठी साहित्य › साहित्य बदला मध्ये युनिट "फूट" किंवा "मीटर" निवडा</p>}
       <input name="rate" type="number" step="0.01" min="0" placeholder={m ? `दर प्रति ${m}: ${sel[rateKey(sel, m)] > 0 ? rs(sel[rateKey(sel, m)]) : 'ठरलेला नाही'}` : 'दर'} />
       <input name="restock" type="number" step="0.01" min="0" placeholder="साठा कमी असल्यास आवक भरा" />
     </Form>
