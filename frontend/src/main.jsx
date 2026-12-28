@@ -406,7 +406,6 @@ function Login() {
   const { run, busy, msg } = useRun()
   return <div className="login">
     <aside>
-      <div className="brand"><span>शि</span>॥ श्री गणेशा ॥</div>
       <svg viewBox="0 0 400 400" aria-hidden="true">{[0, 1, 2, 3].map(n => <circle key={n} cx="200" cy="200" r="180" style={{ animationDelay: n * 1.5 + 's' }} />)}
         <path d="M200 135C200 135 245 190 245 220a45 45 0 0 1-90 0c0-30 45-85 45-85z" /></svg>
       <div><h2 className="shop">शिवम सेल्स<em>अँड सर्व्हिसेस</em></h2>
