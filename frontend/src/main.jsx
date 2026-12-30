@@ -85,6 +85,9 @@ function useRoute() {
   useEffect(() => { const on = () => setHash(location.hash); addEventListener('hashchange', on); return () => removeEventListener('hashchange', on) }, [])
   return [hash, p => { location.hash = '/' + p }]
 }
+const isLow = i => i.stock > 0 && i.stock < 5
+const Low = ({ i }) => isLow(i) ? <span className="badge low">⚠ कमी साठा</span> : null
+const sameName = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase()
 function useCatalog(items) {
   const [c, setC] = useState(''), [sub, setSub] = useState('')
   const chip = (text, on, click, count) => <button type="button" key={text} className={'chip' + (on ? ' on' : '')} onClick={click}>{text} <small>{num(count)}</small></button>
@@ -155,6 +158,7 @@ function Items({ items, reload }) {
         <select name="category" value={cat} required onChange={e => { setCat(e.target.value); setSub(''); setPname(''); setUnit(unitFor(e.target.value, '')) }}><option value="">प्रकार निवडा</option>{Object.keys(CATALOG).map(c => <option key={c}>{c}</option>)}</select>
         <select key={cat} name="subcategory" required defaultValue={edit?.subcategory} onChange={e => { setSub(e.target.value); setUnit(unitFor(cat, e.target.value)) }}><option value="">उपप्रकार निवडा</option>{CATALOG[cat]?.map(c => <option key={c}>{c}</option>)}</select>
         <input name="name" list="names" placeholder="साहित्याचे नाव" defaultValue={edit?.name} required onChange={e => { setPname(e.target.value); if (!edit) setUnit(unitFor(cat, sub, e.target.value)) }} />
+        {!edit && items.filter(x => x.category === cat && sameName(x.name, pname)).map(x => <p className="avail" key={x.id}>आधीच आहे: {label(x)} · साठा <b className={x.stock > 0 ? 'instock' : 'due'}>{x.stock > 0 ? stockText(x) : 'नाही'}</b> <Low i={x} /></p>)}
         <datalist id="names">{Object.keys(sheet[cat]?.[sub]?.names || {}).map(x => <option key={x} value={x} />)}</datalist><Mic />
         <input name="size" list="sizes" placeholder="साईज (उदा. २५ मिमी / १ इंच)" defaultValue={edit?.size} />
         <datalist id="sizes">{(sheet[cat]?.[sub]?.sizes || []).map(x => <option key={x} value={x} />)}</datalist>
@@ -183,7 +187,7 @@ function Items({ items, reload }) {
           <div className="actions"><button className="ghost" onClick={() => { setEdit(p); setPname(p.name); setCat(p.category); setSub(p.subcategory); setUnit(p.unit); scrollTo(0, 0) }}>साहित्य बदला</button>
             <button onClick={() => setVf({ key })}>+ प्रकार</button></div></div>
         {g.map(i => <div className="variant" key={i.id}>
-          <div><b>{variantText(i)}</b><br /><small className={i.stock > 0 ? 'instock' : 'due'}>{i.stock > 0 ? `साठा ${stockText(i)}` : 'उपलब्ध नाही'}</small></div>
+          <div><b>{variantText(i)}</b><br /><small className={i.stock > 0 ? 'instock' : 'due'}>{i.stock > 0 ? `साठा ${stockText(i)}` : 'उपलब्ध नाही'}</small> <Low i={i} /></div>
           <b>{rs(i.price)} / {i.unit}</b>
           <div className="actions"><button className="ghost" onClick={() => open(i)}>खातेवही</button><button className="ghost" onClick={() => setVf({ key, v: i })}>बदला</button>
             <button className="danger" disabled={busy} onClick={() => confirm(label(i) + ' काढायचे?') && run(async () => { await api('/items/' + i.id, null, 'DELETE'); setEdit(null); setVf(null); await reload() })}>काढा</button></div>
@@ -199,14 +203,14 @@ function StockRegister({ items, reload }) {
   const { bar, shown } = useCatalog(items)
   const list = shown.filter(i => label(i).toLowerCase().includes(q.toLowerCase()) && (!only || i.stock <= 0))
   return <>{msg}<h2>दुकानातील साठा</h2>
-    <div className="stats"><Stat label="एकूण साहित्य" value={num(groups(items).length)} /><Stat label="संपलेले" due value={num(items.filter(i => i.stock <= 0).length)} />
+    <div className="stats"><Stat label="एकूण साहित्य" value={num(groups(items).length)} /><Stat label="कमी साठा" value={num(items.filter(isLow).length)} /><Stat label="संपलेले" due value={num(items.filter(i => i.stock <= 0).length)} />
       <Stat label="साठ्याची विक्री किंमत" value={<Count v={items.reduce((s, i) => s + i.stock * i.price, 0)} />} /></div>
     {bar}
     <div className="row noprint"><input placeholder="साहित्य शोधा" value={q} onChange={e => setQ(e.target.value)} />
       <button className="ghost" onClick={() => setOnly(!only)}>{only ? 'सर्व दाखवा' : 'फक्त संपलेले'}</button><button className="ghost" onClick={() => window.print()}>प्रिंट</button></div>
     <section className="card">{list.map(i => <div className="stock" key={i.id}>
       <div><b>{label(i)}</b><br /><small>{i.category} › {i.subcategory}</small></div>
-      <span className={'badge ' + (i.stock > 0 ? 'ok' : 'no')}>{i.stock > 0 ? stockText(i) : 'उपलब्ध नाही'}</span>
+      <span className={'badge ' + (isLow(i) ? 'low' : i.stock > 0 ? 'ok' : 'no')}>{i.stock > 0 ? (isLow(i) ? '⚠ कमी साठा · ' : '') + stockText(i) : 'उपलब्ध नाही'}</span>
       <form className="noprint" onSubmit={e => { e.preventDefault(); const f = e.target; run(async () => { const price = +f.price.value; if (price > 0) await api('/items/' + i.id, { ...i, price }, 'PUT'); if (+f.qty.value) await api(`/items/${i.id}/stock`, { qty: +f.qty.value * (f.mode?.value === 'bundle' ? i.bundle_length : 1) }); f.reset(); await reload() }) }}>
         <input name="qty" type="number" step="0.01" placeholder="आवक" />
         {i.bundle_length > 0 && bundled(i) && <select name="mode"><option value="unit">{i.unit}</option><option value="bundle">बंडल</option></select>}
@@ -283,12 +287,14 @@ function Customers({ customers, reload, open }) {
     </div>)}</>
 }
 
-function QuickAdd({ reload }) {
+function QuickAdd({ items, reload }) {
   const { run, busy, msg } = useRun()
   const [sub, setSub] = useState(''), [cat, setCat] = useState(''), [done, setDone] = useState('')
   return <details className="card noprint"><summary>+ यादीत नसलेले साहित्य जोडा</summary>{msg}
     <Form busy={busy} label="साहित्य व साठा जतन करा" onSave={({ stock, ...v }, f) => run(async () => {
       setDone('')
+      const old = items.find(x => x.category === v.category && sameName(x.name, v.name) && sameName(x.size, v.size))
+      if (old) throw new Error(`हे साहित्य आधीच यादीत आहे (साठा ${num(old.stock)} ${old.unit}). खालील यादीतून निवडा`)
       const rows = await api('/items', { ...v, price: +v.price })
       f.reset()
       try { if (+stock) await api(`/items/${rows[0].id}/stock`, { qty: +stock }) } finally { await reload() }
@@ -328,7 +334,7 @@ function NewBill({ items, customers, reload, open }) {
   return <>{msg}
     <div className="row"><select value={cust} onChange={e => setCust(e.target.value)}><option value="">ग्राहक निवडा</option>
       {customers.map(c => <option key={c.id} value={c.id}>{c.name} {c.village}</option>)}</select></div>
-    <QuickAdd reload={reload} />
+    <QuickAdd items={items} reload={reload} />
     {bar}
     <Form busy={busy} label="बिलात जोडा" onSave={(v, f) => run(async () => {
       let i = items.find(x => x.id === +v.item)
@@ -336,13 +342,11 @@ function NewBill({ items, customers, reload, open }) {
       const unitSold = v.mode, times = factor(i, unitSold)
       if (!(times > 0)) throw new Error('साहित्य > बदला मध्ये एका बंडलची लांबी भरा')
       const key = rateKey(i, unitSold)
-      const add = Math.round((+v.restock || 0) * times * 100) / 100
-      // save the new rate and stock to inventory first; the bill reads both from the database
-      if (+v.rate > 0 || add > 0) {
-        if (+v.rate > 0) await api('/items/' + i.id, { ...i, [key]: +v.rate }, 'PUT')
-        if (add > 0) await api(`/items/${i.id}/stock`, { qty: add })
-        i = { ...i, stock: i.stock + add, ...(+v.rate > 0 && { [key]: +v.rate }) }
-        f.elements.rate.value = ''; f.elements.restock.value = ''
+      // only the rate can be saved from the billing desk; stock is changed in साठा / साहित्य
+      if (+v.rate > 0) {
+        await api('/items/' + i.id, { ...i, [key]: +v.rate }, 'PUT')
+        i = { ...i, [key]: +v.rate }
+        f.elements.rate.value = ''
         await reload()
       }
       if (!(i[key] > 0)) throw new Error('या साहित्याचा दर ठरलेला नाही. "दर" मध्ये रक्कम भरा')
@@ -354,14 +358,14 @@ function NewBill({ items, customers, reload, open }) {
       <select required value={prod} onChange={e => { const g = groups(items).find(g => String(g[0].parent_id ?? g[0].id) === e.target.value); setProd(e.target.value); setPick(g?.length === 1 ? String(g[0].id) : ''); setMode('') }}>
         <option value="">साहित्य निवडा</option>{groups(shown).map(g => <option key={g[0].id} value={g[0].parent_id ?? g[0].id}>{title(g[0])} ({g[0].subcategory})</option>)}</select>
       <select name="item" required value={pick} onChange={e => { setPick(e.target.value); setMode('') }}><option value="">प्रकार निवडा</option>
-        {items.filter(i => String(i.parent_id ?? i.id) === prod).map(i => <option key={i.id} value={i.id}>{variantText(i)} — {rs(i.price)}/{i.unit}{i.stock > 0 ? '' : ' (उपलब्ध नाही)'}</option>)}</select>
+        {items.filter(i => String(i.parent_id ?? i.id) === prod).map(i => <option key={i.id} value={i.id}>{variantText(i)} — {rs(i.price)}/{i.unit}{i.stock > 0 ? ` · साठा ${num(i.stock)}${isLow(i) ? ' ⚠ कमी' : ''}` : ' (उपलब्ध नाही)'}</option>)}</select>
       {sel && <fieldset className="ask"><legend>कशात हवे?</legend>{modes(sel).map(x => <label key={x} className={m === x ? 'on' : ''}>
         <input type="radio" name="mode" value={x} required checked={m === x} onChange={() => setMode(x)} />
         {x} <small>{sel[rateKey(sel, x)] > 0 ? rs(sel[rateKey(sel, x)]) : 'दर नाही'}</small></label>)}</fieldset>}
       <input key={pick} name="qty" defaultValue={sel?.category === 'पंप व मोटार' ? 1 : ''} type="number" step="0.01" min="0.01" placeholder={m ? `किती ${m}` : 'प्रमाण'} required />
       {sel && (sel.category === 'पाईप' || sel.subcategory === 'केबल') && !FEET[sel.unit] && <p className="err">मीटर / फूट साठी साहित्य › साहित्य बदला मध्ये युनिट "फूट" किंवा "मीटर" निवडा</p>}
+      {sel && <p className="avail">उपलब्ध साठा <b className={sel.stock > 0 ? 'instock' : 'due'}>{sel.stock > 0 ? stockText(sel) : 'नाही'}</b> <Low i={sel} /></p>}
       <input name="rate" type="number" step="0.01" min="0" placeholder={m ? `दर प्रति ${m}: ${sel[rateKey(sel, m)] > 0 ? rs(sel[rateKey(sel, m)]) : 'ठरलेला नाही'}` : 'दर'} />
-      <input name="restock" type="number" step="0.01" min="0" placeholder="साठा कमी असल्यास आवक भरा" />
     </Form>
     {lines.map((l, n) => <div className="line" key={n}>
       <b>{label(l)}</b>
