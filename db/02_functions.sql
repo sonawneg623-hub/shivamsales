@@ -27,9 +27,9 @@ begin
            when x.mode='बंडल' then nullif(i.bundle_length,0)
            when x.mode='मीटर' and i.unit='फूट' then 3.28084
            when x.mode='फूट' and i.unit='मीटर' then 0.3048 end f,
-      case when coalesce(nullif(x.mode,''),i.unit)=i.unit then i.price
-           when x.mode='बंडल' then i.bundle_price else i.alt_price end rate
-    from jsonb_to_recordset(p_items) x(item_id bigint, qty numeric, mode text)
+      coalesce(x.rate, case when coalesce(nullif(x.mode,''),i.unit)=i.unit then i.price
+           when x.mode='बंडल' then i.bundle_price else i.alt_price end) rate
+    from jsonb_to_recordset(p_items) x(item_id bigint, qty numeric, mode text, rate numeric)
     join items i on i.id=x.item_id and i.active;
   if (select count(*) from l)<>jsonb_array_length(p_items)
      or exists(select 1 from l where qty<=0 or f is null or rate<=0) then raise exception 'invalid bill'; end if;
@@ -48,3 +48,7 @@ begin
   update bills set total=t, sgst=g, cgst=g, discount=d, paid=p_paid where id=b;
   return b;
 end $$;
+
+grant select on customer_balances to service_role;
+grant execute on function create_bill, item_label, add_stock to service_role;
+notify pgrst, 'reload schema';

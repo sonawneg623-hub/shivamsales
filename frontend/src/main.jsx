@@ -302,6 +302,14 @@ function NewBill({ items, customers, reload, open }) {
   const [pick, setPick] = useState(''), [mode, setMode] = useState(''), [prod, setProd] = useState('')
   const sel = items.find(x => x.id === +pick), m = sel && modes(sel).includes(mode) ? mode : ''
   const { bar, shown } = useCatalog(items)
+  // edit a line already on the bill; base = stock units it uses
+  const change = (n, patch) => setLines(lines.map((l, m) => {
+    if (m !== n) return l
+    const next = { ...l, ...patch }, item = items.find(x => x.id === l.id)
+    return { ...next, base: Math.round(+next.qty * factor(item || l, l.mode) * 100) / 100 }
+  }))
+  const short = lines.find(l => lines.reduce((t, x) => t + (x.id === l.id ? x.base : 0), 0) > (items.find(x => x.id === l.id)?.stock ?? 0) + 0.001)
+  const invalid = lines.some(l => !(+l.qty > 0) || !(+l.price > 0))
   const r2 = x => Math.round((x + 1e-9) * 100) / 100
   const taxable = r2(lines.reduce((s, l) => s + r2(l.price * l.qty), 0))
   const off = pct ? r2(taxable * disc / 100) : r2(+disc)
@@ -333,7 +341,7 @@ function NewBill({ items, customers, reload, open }) {
       const base = Math.round(+v.qty * times * 100) / 100
       const used = lines.reduce((s, l) => s + (l.id === i?.id ? l.base : 0), 0)
       if (!i || used + base > i.stock) throw new Error(`${i ? label(i) : 'साहित्य'} उपलब्ध नाही (शिल्लक: ${num(i?.stock ?? 0)})`)
-      setLines([...lines.map(l => l.id === i.id && l.mode === unitSold ? { ...l, price: i[key] } : l), { ...i, qty: +v.qty, base, mode: unitSold, price: i[key], unit: unitSold }]); f.reset(); setPick(''); setMode(''); setProd('')
+      setLines([...lines.map(l => l.id === i.id && l.mode === unitSold ? { ...l, price: l.custom ? l.price : i[key] } : l), { ...i, qty: +v.qty, base, mode: unitSold, price: i[key], unit: unitSold }]); f.reset(); setPick(''); setMode(''); setProd('')
     })}>
       <select required value={prod} onChange={e => { const g = groups(items).find(g => String(g[0].parent_id ?? g[0].id) === e.target.value); setProd(e.target.value); setPick(g?.length === 1 ? String(g[0].id) : ''); setMode('') }}>
         <option value="">साहित्य निवडा</option>{groups(shown).map(g => <option key={g[0].id} value={g[0].parent_id ?? g[0].id}>{title(g[0])} ({g[0].subcategory})</option>)}</select>
@@ -347,16 +355,24 @@ function NewBill({ items, customers, reload, open }) {
       <input name="rate" type="number" step="0.01" min="0" placeholder={m ? `दर प्रति ${m}: ${sel[rateKey(sel, m)] > 0 ? rs(sel[rateKey(sel, m)]) : 'ठरलेला नाही'}` : 'दर'} />
       <input name="restock" type="number" step="0.01" min="0" placeholder="साठा कमी असल्यास आवक भरा" />
     </Form>
-    <table><tbody>{lines.map((l, n) => <tr key={n}><td>{label(l)}</td><td>{num(l.qty)} {l.unit} × {rs(l.price)}</td><td>{rs(l.qty * l.price)}</td>
-      <td><button onClick={() => setLines(lines.filter((_, m) => m !== n))}>काढा</button></td></tr>)}</tbody></table>
+    {lines.map((l, n) => <div className="line" key={n}>
+      <b>{label(l)}</b>
+      <div className="qty"><button type="button" className="ghost" aria-label="कमी करा" disabled={+l.qty <= 1} onClick={() => change(n, { qty: +l.qty - 1 })}>−</button>
+        <input type="number" step="0.01" min="0.01" aria-label="प्रमाण" value={l.qty} onChange={e => change(n, { qty: e.target.value })} />
+        <button type="button" className="ghost" aria-label="वाढवा" onClick={() => change(n, { qty: +l.qty + 1 })}>+</button><span>{l.unit}</span></div>
+      <label className="rate">दर ₹ <input type="number" step="0.01" min="0.01" value={l.price} onChange={e => change(n, { price: e.target.value, custom: true })} /></label>
+      <b>{rs(l.qty * l.price)}</b>
+      <button type="button" className="danger" onClick={() => setLines(lines.filter((_, m) => m !== n))}>काढा</button>
+    </div>)}
+    {short && <p className="err">{label(short)} साठी पुरेसा साठा नाही</p>}
     <div className="row"><input type="number" min="0" step="0.01" value={disc} onChange={e => setDisc(e.target.value)} placeholder="सूट (डिस्काउंट)" />
       <select value={pct ? '%' : '₹'} onChange={e => setPct(e.target.value === '%')}><option value="%">टक्के (%)</option><option value="₹">रुपये (₹)</option></select></div>
     {badOff && <p className="err">सूट साहित्य रकमेपेक्षा जास्त असू शकत नाही</p>}
     <p className="tax">साहित्य: {rs(taxable)} · सूट: {rs(badOff ? 0 : off)} · S.GST: {rs(half)} · C.GST: {rs(half)}</p>
     <div className="total"><span>एकूण</span><b><Count v={total} /></b></div>
     <div className="row"><input type="number" min="0" step="0.01" value={paid} onChange={e => setPaid(e.target.value)} placeholder="आत्ता भरलेली रक्कम" />
-      <button disabled={busy || !cust || !lines.length || badOff} onClick={() => run(async () => {
-        const bill = await api('/bills', { customer_id: +cust, paid: +paid, discount: +disc, percent: pct, items: lines.map(l => ({ item_id: l.id, qty: l.qty, mode: l.mode })) })
+      <button disabled={busy || !cust || !lines.length || badOff || invalid || !!short} onClick={() => run(async () => {
+        const bill = await api('/bills', { customer_id: +cust, paid: +paid, discount: +disc, percent: pct, items: lines.map(l => ({ item_id: l.id, qty: +l.qty, mode: l.mode, rate: +l.price })) })
         open(bill); await reload()
       })}>बिल तयार करा</button></div></>
 }

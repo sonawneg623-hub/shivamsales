@@ -45,6 +45,7 @@ class Customer(BaseModel):
 class Line(BaseModel):
     item_id: int
     mode: str = ""
+    rate: float | None = Field(None, gt=0)
     qty: float = Field(gt=0)
 class Bill(BaseModel):
     customer_id: int
