@@ -286,11 +286,11 @@ function QuickAdd({ reload }) {
       try { if (+stock) await api(`/items/${rows[0].id}/stock`, { qty: +stock }) } finally { await reload() }
       setDone(v.name + ' जोडले. आता खालील यादीतून निवडा')
     })}>
-      <select name="category" value={cat} required onChange={e => setCat(e.target.value)}><option value="">प्रकार निवडा</option>{Object.keys(CATALOG).map(c => <option key={c}>{c}</option>)}</select>
-      <select key={cat} name="subcategory" required onChange={ev => setSub(ev.target.value)}><option value="">उपप्रकार निवडा</option>{CATALOG[cat]?.map(c => <option key={c}>{c}</option>)}</select>
+      <select name="category" value={cat} required onChange={e => { setCat(e.target.value); setSub('') }}><option value="">प्रकार निवडा</option>{Object.keys(CATALOG).map(c => <option key={c}>{c}</option>)}</select>
+      <select key={'sub-' + cat} name="subcategory" required onChange={ev => setSub(ev.target.value)}><option value="">उपप्रकार निवडा</option>{CATALOG[cat]?.map(c => <option key={c}>{c}</option>)}</select>
       <input name="size" placeholder="साईज (उदा. १ इंच)" />
       <input name="name" placeholder="साहित्याचे नाव" required /><Mic />
-      <select name="unit" key={cat + sub} defaultValue={unitFor(cat, sub)}>{['नग', 'मीटर', 'फूट', 'सेट', 'रोल', 'बंडल', 'किलो'].map(c => <option key={c}>{c}</option>)}</select>
+      <select name="unit" key={'unit-' + cat + sub} defaultValue={unitFor(cat, sub)}>{['नग', 'मीटर', 'फूट', 'सेट', 'रोल', 'बंडल', 'किलो'].map(c => <option key={c}>{c}</option>)}</select>
       <input name="price" type="number" step="0.01" min="0" placeholder="दर (₹)" required />
       <input name="stock" type="number" step="0.01" min="0" placeholder="साठा" required />
     </Form>{done && <p className="instock">{done}</p>}</details>
