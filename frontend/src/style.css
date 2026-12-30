@@ -78,3 +78,8 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}input[type=num
 button.wa,a.wa{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:12px;background:#128c4a;color:#fff;font-weight:600;text-decoration:none;transition:.2s}a.wa:hover{filter:brightness(1.1);transform:translateY(-1px)}
 .line{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px;margin:8px 0;background:#fff;border:1px solid var(--line);border-radius:16px}.line>b:first-child{flex:1 1 180px}
 .qty{display:flex;align-items:center;gap:6px}.qty button{width:40px;height:40px;padding:0;font-size:22px}.qty input,.rate input{width:90px;height:40px;text-align:center}.rate{display:flex;align-items:center;gap:6px}
+.loader{display:flex;flex-direction:column;align-items:center;gap:10px;padding:24px 0;text-align:center}
+.loader i{width:42px;height:42px;border-radius:50%;border:4px solid var(--line);border-top-color:var(--green);animation:spin .8s linear infinite}
+.loader span{width:100%;height:64px;border-radius:16px;background:linear-gradient(90deg,#ece8dc 25%,#faf8f2 50%,#ece8dc 75%);background-size:300% 100%;animation:shine 1.3s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}@keyframes shine{from{background-position:100% 0}to{background-position:0 0}}
+body:has(.login) .loader span{display:none}

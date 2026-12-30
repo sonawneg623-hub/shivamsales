@@ -28,6 +28,14 @@ function toast(text) {
 addEventListener('pointerdown', e => e.target.closest?.('button')?.animate(
   [{ boxShadow: '0 0 0 0 #c99a3bcc' }, { boxShadow: '0 0 0 16px #c99a3b00' }], 500))
 // runs an action once, shows errors in Marathi
+// spinner with placeholder cards; explains the wait if the server is waking up
+function Loader({ text }) {
+  const [slow, setSlow] = useState(false)
+  useEffect(() => { const t = setTimeout(() => setSlow(true), 4000); return () => clearTimeout(t) }, [])
+  return <div className="loader" role="status"><i /><b>{text}</b>
+    {slow && <small>सर्व्हर सुरू होत आहे, थोडा वेळ लागू शकतो. कृपया थांबा…</small>}
+    <span /><span /><span /></div>
+}
 function useRun() {
   const [err, setErr] = useState(''), [busy, setBusy] = useState(false)
   const run = async fn => {
@@ -227,7 +235,7 @@ function Analytics({ open }) {
     <div className="row"><label>पासून <input type="date" value={from} max={today} onChange={e => setRange([e.target.value, to])} /></label>
       <label>पर्यंत <input type="date" value={to} max={today} onChange={e => setRange([from, e.target.value])} /></label></div>
     {from > to && <p className="err">"पासून" तारीख "पर्यंत" तारखेनंतर असू शकत नाही</p>}
-    {busy && <p>लोड होत आहे…</p>}
+    {busy && <Loader text="अहवाल तयार होत आहे…" />}
     {data && <>
       <div className="stats"><Stat label="एकूण विक्री" value={<Count v={sum(data.bills, b => +b.total)} />} /><Stat label="बिलांची संख्या" value={num(data.bills.length)} /></div>
       <div className="stats"><Stat label="बिल करताना जमा" value={rs(sum(data.bills, b => +b.paid))} /><Stat label="या बिलांची उधारी" due value={rs(sum(data.bills, b => b.total - b.paid))} />
@@ -426,10 +434,13 @@ const BillView = ({ b, close }) => <>
 
 function History({ open }) {
   const { run, busy, msg } = useRun()
-  const [bills, setBills] = useState([])
-  useEffect(() => { run(async () => setBills(await api('/bills'))) }, [])
-  return <>{msg}<h2>अलीकडील बिले</h2>{busy && <p>लोड होत आहे…</p>}
-    {bills.map(b => <div className="card item" key={b.id}>
+  const [bills, setBills] = useState(null)
+  const load = () => run(async () => setBills(await api('/bills')))
+  useEffect(() => { load() }, [])
+  return <>{msg}<h2>अलीकडील बिले</h2>
+    {!bills && (msg ? <button onClick={load}>पुन्हा प्रयत्न करा</button> : <Loader text="बिले लोड होत आहेत…" />)}
+    {bills && !bills.length && <p>अजून एकही बिल नाही.</p>}
+    {bills?.map(b => <div className="card item" key={b.id}>
       <div><b>{b.customers.name}</b><br /><small>बिल क्र. {num(b.id)} · {date(b.created_at)}</small></div>
       <div><b>{rs(b.total)}</b><br /><small className="due">उधारी {rs(b.total - b.paid)}</small></div>
       <button className="ghost" onClick={() => open(b)}>पहा</button></div>)}</>
@@ -475,10 +486,10 @@ function Login() {
 }
 
 function App() {
-  const [session, setSession] = useState(null), [bill, setBill] = useState(null)
-  const [items, setItems] = useState([]), [customers, setCustomers] = useState([])
+  const [session, setSession] = useState(undefined), [bill, setBill] = useState(null)
+  const [items, setItems] = useState([]), [ready, setReady] = useState(false), [customers, setCustomers] = useState([])
   const { run, msg } = useRun()
-  const reload = async () => { const [i, c] = await Promise.all([api('/items'), api('/customers')]); setItems(i); setCustomers(c) }
+  const reload = async () => { const [i, c] = await Promise.all([api('/items'), api('/customers')]); setItems(i); setCustomers(c); setReady(true) }
   useEffect(() => { const { data } = sb.auth.onAuthStateChange((_, s) => setSession(s)); return () => data.subscription.unsubscribe() }, [])
   useEffect(() => { if (session) run(reload) }, [session?.user.id])
   const [hash, go] = useRoute()
@@ -489,11 +500,11 @@ function App() {
   useEffect(() => { if (session && page === 'invoice' && bill?.id !== +id) run(async () => setBill(await api('/bills/' + id))) }, [session?.user.id, hash])
   const props = { items, customers, reload, open }
   return <><header><h1>शिवम सेल्स</h1><small>बोअरवेल पंप · पाईप · ठिबक सिंचन</small></header><main>
-    {!session ? <Login /> : page === 'invoice' ? (bill?.id === +id ? <BillView b={bill} close={() => history.back()} /> : <>{msg}<p>लोड होत आहे…</p><button className="ghost" onClick={() => go('history')}>मागे</button></>) : <>
+    {session === undefined ? <Loader text="उघडत आहे…" /> : !session ? <Login /> : page === 'invoice' ? (bill?.id === +id ? <BillView b={bill} close={() => history.back()} /> : <>{msg}{!msg && <Loader text="बिल लोड होत आहे…" />}<button className="ghost" onClick={() => go('history')}>मागे</button></>) : <>
       <nav>{['बिल', 'बिल इतिहास', 'साठा', 'साहित्य', 'ग्राहक व उधारी', 'विक्री'].map(t => <button key={t} className={t === tab ? 'on' : ''} onClick={() => setTab(t)}><svg viewBox="0 0 24 24"><path d={{ 'बिल': 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6', 'बिल इतिहास': 'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0', 'साठा': 'M3 8l9-5 9 5v9l-9 5-9-5zM3 8l9 5 9-5M12 13v9', 'साहित्य': 'M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z', 'विक्री': 'M4 20V10M10 20V4M16 20v-7M3 20h18', 'ग्राहक व उधारी': 'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21c1-5 15-5 16 0' }[t]} /></svg> {t}</button>)}
         <button onClick={() => sb.auth.signOut()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H5v16h4M16 8l4 4-4 4M20 12H9" /></svg> बाहेर पडा</button></nav>
       {msg}
-      <div className="page" key={tab}>{tab === 'बिल' ? <NewBill {...props} /> : tab === 'बिल इतिहास' ? <History open={open} /> : tab === 'विक्री' ? <Analytics open={open} /> : tab === 'साठा' ? <StockRegister {...props} /> : tab === 'साहित्य' ? <Items {...props} /> : <Customers {...props} />}</div>
+      {!ready ? (msg ? <button onClick={() => run(reload)}>पुन्हा प्रयत्न करा</button> : <Loader text="साहित्य लोड होत आहे…" />) : <div className="page" key={tab}>{tab === 'बिल' ? <NewBill {...props} /> : tab === 'बिल इतिहास' ? <History open={open} /> : tab === 'विक्री' ? <Analytics open={open} /> : tab === 'साठा' ? <StockRegister {...props} /> : tab === 'साहित्य' ? <Items {...props} /> : <Customers {...props} />}</div>}
     </>}
   </main></>
 }
