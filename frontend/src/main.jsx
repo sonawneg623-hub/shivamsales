@@ -17,7 +17,7 @@ async function api(path, body, method = body ? 'POST' : 'GET') {
     const e = await r.json().catch(() => ({}))
     throw new Error(typeof e.detail === 'string' ? e.detail : 'माहिती तपासा आणि पुन्हा प्रयत्न करा')
   }
-  if (method !== 'GET') toast(method === 'DELETE' ? 'काढले ✓' : 'जतन झाले ✓')
+  if (method !== 'GET') toast(method === 'DELETE' || path.endsWith('/delete') ? 'काढले ✓' : 'जतन झाले ✓')
   return r.json()
 }
 // small "saved" popup and a ripple on every button press
@@ -343,7 +343,7 @@ function NewBill({ items, customers, reload, open }) {
   const total = r2(taxable - (badOff ? 0 : off) + 2 * half)
   return <>{msg}
     <div className="row"><select value={cust} onChange={e => setCust(e.target.value)}><option value="">ग्राहक निवडा</option>
-      {customers.map(c => <option key={c.id} value={c.id}>{c.name} {c.mobile}</option>)}</select></div>
+      {customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
     <QuickAdd items={items} reload={reload} />
     {bar}
     <Form busy={busy} label="बिलात जोडा" onSave={(v, f) => run(async () => {
@@ -430,7 +430,17 @@ function SharePdf({ b }) {
   return <>{msg}<button className="wa" disabled={busy} onClick={share}>{busy ? 'PDF तयार होत आहे…' : 'PDF शेअर करा'}</button></>
 }
 
-const BillView = ({ b, close }) => <>
+function DeleteBill({ id, onDeleted }) {
+  const { run, busy, msg } = useRun()
+  const [ask, setAsk] = useState(false)
+  if (!ask) return <div className="row noprint"><button className="danger" onClick={() => setAsk(true)}>बिल काढा</button></div>
+  return <div className="card noprint">{msg}<b>बिल क्र. {num(id)} कायमचे काढायचे? साहित्य साठ्यात परत जमा होईल.</b>
+    <Form busy={busy} label={busy ? 'काढत आहे…' : 'खात्री करून काढा'} onSave={v => run(async () => { await api(`/bills/${id}/delete`, { password: v.password }); await onDeleted() })}>
+      <input name="password" type="password" autoComplete="current-password" placeholder="अॅडमिन पासवर्ड" required autoFocus /></Form>
+    <button className="ghost" disabled={busy} onClick={() => setAsk(false)}>रद्द करा</button></div>
+}
+
+const BillView = ({ b, close, onDeleted }) => <>
   <div className="bill">
     <div className="bill-top"><span>GSTN : 27AHUPM7230K1ZQ</span><span>॥ श्री गणेशा ॥</span><span>मो. ९८२२९७४५७५</span></div>
     <h2>शिवंम सेल्स ॲण्ड सर्व्हिसेस</h2>
@@ -444,7 +454,8 @@ const BillView = ({ b, close }) => <>
     <p>अक्षरी रुपये : ______________________________</p>
     <div className="bill-top sign"><span>माल घेणाऱ्याची सही</span><span>शिवंम सेल्स ॲण्ड सर्व्हिसेस करिता</span></div>
   </div>
-  <div className="row noprint"><button onClick={() => window.print()}>प्रिंट / PDF</button><SharePdf b={b} /><WaButton mobile={b.customers.mobile} text={billText(b)} label="ग्राहकाला संदेश" /><button className="ghost" onClick={close}>मागे</button></div></>
+  <div className="row noprint"><button onClick={() => window.print()}>प्रिंट / PDF</button><SharePdf b={b} /><WaButton mobile={b.customers.mobile} text={billText(b)} label="ग्राहकाला संदेश" /><button className="ghost" onClick={close}>मागे</button></div>
+  <DeleteBill key={b.id} id={b.id} onDeleted={onDeleted} /></>
 
 function History({ open }) {
   const { run, busy, msg } = useRun()
@@ -514,7 +525,7 @@ function App() {
   useEffect(() => { if (session && page === 'invoice' && bill?.id !== +id) run(async () => setBill(await api('/bills/' + id))) }, [session?.user.id, hash])
   const props = { items, customers, reload, open }
   return <><header><h1>शिवम सेल्स</h1><small>बोअरवेल पंप · पाईप · ठिबक सिंचन</small></header><main>
-    {session === undefined ? <Loader text="उघडत आहे…" /> : !session ? <Login /> : page === 'invoice' ? (bill?.id === +id ? <BillView b={bill} close={() => history.back()} /> : <>{msg}{!msg && <Loader text="बिल लोड होत आहे…" />}<button className="ghost" onClick={() => go('history')}>मागे</button></>) : <>
+    {session === undefined ? <Loader text="उघडत आहे…" /> : !session ? <Login /> : page === 'invoice' ? (bill?.id === +id ? <BillView b={bill} close={() => history.back()} onDeleted={async () => { setBill(null); go('history'); await reload() }} /> : <>{msg}{!msg && <Loader text="बिल लोड होत आहे…" />}<button className="ghost" onClick={() => go('history')}>मागे</button></>) : <>
       <nav>{['बिल', 'बिल इतिहास', 'साठा', 'साहित्य', 'ग्राहक व उधारी', 'विक्री'].map(t => <button key={t} className={t === tab ? 'on' : ''} onClick={() => setTab(t)}><svg viewBox="0 0 24 24"><path d={{ 'बिल': 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6', 'बिल इतिहास': 'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0', 'साठा': 'M3 8l9-5 9 5v9l-9 5-9-5zM3 8l9 5 9-5M12 13v9', 'साहित्य': 'M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z', 'विक्री': 'M4 20V10M10 20V4M16 20v-7M3 20h18', 'ग्राहक व उधारी': 'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21c1-5 15-5 16 0' }[t]} /></svg> {t}</button>)}
         <button onClick={() => sb.auth.signOut()}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H5v16h4M16 8l4 4-4 4M20 12H9" /></svg> बाहेर पडा</button></nav>
       {msg}

@@ -144,3 +144,20 @@ def analytics(start: datetime, end: datetime):
         return fetch_all(lambda: sb.table(table).select(columns).gte("created_at", start.isoformat())
                          .lt("created_at", end.isoformat()).order("id", desc=True))
     return {"bills": between("bills", "*, customers(name)"), "payments": between("payments", "*")}
+
+class Confirm(BaseModel):
+    password: str = Field(min_length=1)
+
+@app.post("/bills/{id}/delete", **api)
+def remove_bill(id: int, x: Confirm):
+    try:
+        # a separate client, so signing in never changes the service client's access
+        create_client(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_KEY"]).auth.sign_in_with_password(
+            {"email": ADMIN, "password": x.password})
+    except Exception:
+        raise HTTPException(403, "पासवर्ड चुकीचा आहे")
+    try:
+        sb.rpc("delete_bill", {"p_bill": id}).execute()
+    except Exception:
+        raise HTTPException(400, "बिल काढता आले नाही")
+    return {"ok": True}

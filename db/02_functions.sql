@@ -52,3 +52,16 @@ end $$;
 grant select on customer_balances to service_role;
 grant execute on function create_bill, item_label, add_stock to service_role;
 notify pgrst, 'reload schema';
+
+-- deleting a bill puts its stock back, in one transaction
+create or replace function delete_bill(p_bill bigint) returns void language plpgsql as $$
+begin
+  perform 1 from bills where id=p_bill for update;
+  if not found then raise exception 'bill not found'; end if;
+  update items i set stock=i.stock+x.q from (
+    select item_id, sum(coalesce(base_qty,qty)) q from bill_items where bill_id=p_bill group by item_id) x
+  where i.id=x.item_id;
+  delete from bills where id=p_bill;
+end $$;
+grant execute on function delete_bill to service_role;
+notify pgrst, 'reload schema';
