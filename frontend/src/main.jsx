@@ -75,9 +75,9 @@ const stockText = i => i.bundle_length > 0 && bundled(i)
 const FEET = { 'फूट': 1, 'मीटर': 3.28084 }
 // bundles exist only for drip pipe, garden pipe and cable
 const isCable = sub => sub === 'केबल' || sub === 'वायर व केबल'
-const hasBundle = (cat, sub, name = '') => isCable(sub) || (cat === 'ठिबक सिंचन' && sub === 'ठिबक पाईप व लॅटरल') || /garden|गार्डन/i.test(name)
+const hasBundle = (cat, sub, name = '') => cat === 'पाईप' || isCable(sub) || (cat === 'ठिबक सिंचन' && sub === 'ठिबक पाईप व लॅटरल') || /garden|गार्डन/i.test(name)
 const bundled = i => hasBundle(i.category, i.subcategory, i.name)
-const modes = i => FEET[i.unit] ? ['मीटर', 'फूट', ...(bundled(i) ? ['बंडल'] : [])] : [i.unit]
+const modes = i => FEET[i.unit] ? ['मीटर', 'फूट', ...(bundled(i) && (i.category !== 'पाईप' || i.bundle_length > 0 || /garden|गार्डन/i.test(i.name)) ? ['बंडल'] : [])] : [i.unit]
 const rateKey = (i, m) => m === i.unit ? 'price' : m === 'बंडल' ? 'bundle_price' : 'alt_price'
 const factor = (i, m) => m === i.unit ? 1 : m === 'बंडल' ? i.bundle_length : FEET[m] / FEET[i.unit]
 function useRoute() {
@@ -88,16 +88,25 @@ function useRoute() {
 const isLow = i => i.stock > 0 && i.stock < 5
 const Low = ({ i }) => isLow(i) ? <span className="badge low">⚠ कमी साठा</span> : null
 const sameName = (a, b) => (a || '').trim().toLowerCase() === (b || '').trim().toLowerCase()
-function useCatalog(items) {
-  const [c, setC] = useState(''), [sub, setSub] = useState('')
-  const chip = (text, on, click, count) => <button type="button" key={text} className={'chip' + (on ? ' on' : '')} onClick={click}>{text} <small>{num(count)}</small></button>
-  const inCat = items.filter(i => !c || i.category === c)
-  const bar = <div className="noprint">
-    <div className="chips">{chip('सर्व', !c, () => { setC(''); setSub('') }, items.length)}
-      {Object.keys(CATALOG).map(k => chip(k, c === k, () => { setC(k); setSub('') }, items.filter(i => i.category === k).length))}</div>
-    {c && <div className="chips">{CATALOG[c].map(k => chip(k, sub === k, () => setSub(sub === k ? '' : k), inCat.filter(i => i.subcategory === k).length))}</div>}
+function useCatalog(items, onPick) {
+  const [c, setC] = useState(''), [sub, setSub] = useState(''), [peek, setPeek] = useState(null)
+  const inGroup = (i, cat, s) => (!cat || i.category === cat) && (!s || i.subcategory === s)
+  // hover (or tap) a chip to list its products with stock
+  const chip = (text, on, cat, s, click) => <button type="button" key={text} className={'chip' + (on ? ' on' : '')}
+    onPointerEnter={e => e.pointerType === 'mouse' && setPeek({ cat, s })} onFocus={() => setPeek({ cat, s })}
+    onClick={() => { click(); setPeek({ cat, s }) }}>{text} <small>{num(items.filter(i => inGroup(i, cat, s)).length)}</small></button>
+  const list = peek ? items.filter(i => inGroup(i, peek.cat, peek.s)) : []
+  const bar = <div className="noprint peekwrap" onMouseLeave={() => setPeek(null)} onKeyDown={e => e.key === 'Escape' && setPeek(null)}>
+    <div className="chips">{chip('सर्व', !c, '', '', () => { setC(''); setSub('') })}
+      {Object.keys(CATALOG).map(k => chip(k, c === k, k, '', () => { setC(k); setSub('') }))}</div>
+    {c && <div className="chips">{(CATALOG[c] || []).map(k => chip(k, sub === k, c, k, () => setSub(sub === k ? '' : k)))}</div>}
+    {onPick && peek && <div className="peek">
+      <div className="peekhead"><b>{peek.s || peek.cat || 'सर्व साहित्य'}</b><button type="button" className="ghost" aria-label="बंद करा" onClick={() => setPeek(null)}>✕</button></div>
+      {list.map(i => <button type="button" className="pickrow" key={i.id} onClick={() => { onPick(i); setPeek(null) }}>
+        <span>{label(i)}</span><small className={i.stock > 0 ? 'instock' : 'due'}>{i.stock > 0 ? stockText(i) : 'उपलब्ध नाही'}{isLow(i) ? ' ⚠ कमी' : ''}</small></button>)}
+      {!list.length && <p>या वर्गात साहित्य नाही.</p>}</div>}
   </div>
-  return { bar, shown: inCat.filter(i => !sub || i.subcategory === sub) }
+  return { bar, shown: items.filter(i => inGroup(i, c, sub)) }
 }
 
 const groups = list => Object.values(list.reduce((g, i) => { (g[i.parent_id ?? i.id] ||= []).push(i); return g }, {}))
@@ -174,7 +183,7 @@ function Items({ items, reload }) {
         <input name="bundle_price" type="number" step="0.01" min="0" placeholder="दर प्रति बंडल (₹)" defaultValue={edit?.bundle_price || ''} /></>}
         <input name="hsn" placeholder="HSN कोड" defaultValue={edit?.hsn} />
         <input name="gst" type="number" step="0.01" min="0" max="40" placeholder="GST %" defaultValue={edit?.gst} />
-        <select name="unit" value={unit} onChange={e => setUnit(e.target.value)}>{['नग', 'मीटर', 'फूट', 'सेट', 'रोल', 'बंडल', 'किलो'].map(c => <option key={c}>{c}</option>)}</select>
+        <select name="unit" value={unit} onChange={e => setUnit(e.target.value)}>{(cat === 'पाईप' ? ['फूट', 'मीटर'] : ['नग', 'मीटर', 'फूट', 'सेट', 'रोल', 'बंडल', 'किलो']).map(c => <option key={c}>{c}</option>)}</select>
         <input name="price" type="number" step="0.01" min="0" placeholder={`दर प्रति ${unit} (₹)`} defaultValue={edit?.price} required />
         {FEET[unit] && <input required={isCable(sub)} name="alt_price" type="number" step="0.01" min="0" placeholder={`दर प्रति ${unit === 'फूट' ? 'मीटर' : 'फूट'} (₹)`} defaultValue={edit?.alt_price || ''} />}
       </Form>{edit && <button className="ghost" onClick={() => setEdit(null)}>रद्द करा</button>}</section>
@@ -304,7 +313,7 @@ function QuickAdd({ items, reload }) {
       <select key={'sub-' + cat} name="subcategory" required onChange={ev => setSub(ev.target.value)}><option value="">उपप्रकार निवडा</option>{CATALOG[cat]?.map(c => <option key={c}>{c}</option>)}</select>
       <input name="size" placeholder="साईज (उदा. १ इंच)" />
       <input name="name" placeholder="साहित्याचे नाव" required /><Mic />
-      <select name="unit" key={'unit-' + cat + sub} defaultValue={unitFor(cat, sub)}>{['नग', 'मीटर', 'फूट', 'सेट', 'रोल', 'बंडल', 'किलो'].map(c => <option key={c}>{c}</option>)}</select>
+      <select name="unit" key={'unit-' + cat + sub} defaultValue={unitFor(cat, sub)}>{(cat === 'पाईप' ? ['फूट', 'मीटर'] : ['नग', 'मीटर', 'फूट', 'सेट', 'रोल', 'बंडल', 'किलो']).map(c => <option key={c}>{c}</option>)}</select>
       <input name="price" type="number" step="0.01" min="0" placeholder="दर (₹)" required />
       <input name="stock" type="number" step="0.01" min="0" placeholder="साठा" required />
     </Form>{done && <p className="instock">{done}</p>}</details>
@@ -315,7 +324,7 @@ function NewBill({ items, customers, reload, open }) {
   const [cust, setCust] = useState(''), [lines, setLines] = useState([]), [paid, setPaid] = useState(''), [disc, setDisc] = useState(''), [pct, setPct] = useState(true)
   const [pick, setPick] = useState(''), [mode, setMode] = useState(''), [prod, setProd] = useState('')
   const sel = items.find(x => x.id === +pick), m = sel && modes(sel).includes(mode) ? mode : ''
-  const { bar, shown } = useCatalog(items)
+  const { bar, shown } = useCatalog(items, i => { setProd(String(i.parent_id ?? i.id)); setPick(String(i.id)); setMode('') })
   // edit a line already on the bill; base = stock units it uses
   const change = (n, patch) => setLines(lines.map((l, m) => {
     if (m !== n) return l
@@ -363,7 +372,7 @@ function NewBill({ items, customers, reload, open }) {
         <input type="radio" name="mode" value={x} required checked={m === x} onChange={() => setMode(x)} />
         {x} <small>{sel[rateKey(sel, x)] > 0 ? rs(sel[rateKey(sel, x)]) : 'दर नाही'}</small></label>)}</fieldset>}
       <input key={pick} name="qty" defaultValue={sel?.category === 'पंप व मोटार' ? 1 : ''} type="number" step="0.01" min="0.01" placeholder={m ? `किती ${m}` : 'प्रमाण'} required />
-      {sel && (sel.category === 'पाईप' || sel.subcategory === 'केबल') && !FEET[sel.unit] && <p className="err">मीटर / फूट साठी साहित्य › साहित्य बदला मध्ये युनिट "फूट" किंवा "मीटर" निवडा</p>}
+      {sel && (sel.category === 'पाईप' || sel.subcategory === 'केबल') && !FEET[sel.unit] && <p className="err">फूट / मीटर / बंडलचे वेगळे दर ठेवण्यासाठी साहित्य › साहित्य बदला मध्ये युनिट "फूट" किंवा "मीटर" निवडा</p>}
       {sel && <p className="avail">उपलब्ध साठा <b className={sel.stock > 0 ? 'instock' : 'due'}>{sel.stock > 0 ? stockText(sel) : 'नाही'}</b> <Low i={sel} /></p>}
       <input name="rate" type="number" step="0.01" min="0" placeholder={m ? `दर प्रति ${m}: ${sel[rateKey(sel, m)] > 0 ? rs(sel[rateKey(sel, m)]) : 'ठरलेला नाही'}` : 'दर'} />
     </Form>
