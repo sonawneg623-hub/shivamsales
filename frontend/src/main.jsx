@@ -124,13 +124,32 @@ function VariantForm({ base, v, reload, close }) {
     const rows = await api(v ? '/items/' + v.id : '/items', body, v ? 'PUT' : 'POST')
     try { if (+stock) await api(`/items/${rows[0].id}/stock`, { qty: +stock }) } finally { await reload(); close() }
   })}>
-    {field('size', 'साईज (इंच / मिमी)')}{field('grade', 'क्वालिटी / गेज')}{field('length', 'लांबी')}
+    <PumpModel cat={base.category} sub={base.subcategory} name={base.name} />{field('size', 'साईज (इंच / मिमी)')}{field('grade', 'क्वालिटी / गेज')}{field('length', 'लांबी')}
     {base.category === 'पंप व मोटार' && <>{field('hp', 'HP')}{field('stage', 'स्टेज')}</>}
     {field('price', `दर प्रति ${base.unit} (₹)`, 'number')}
     {FEET[base.unit] && field('alt_price', `दर प्रति ${base.unit === 'फूट' ? 'मीटर' : 'फूट'} (₹)`, 'number', isCable(base.subcategory))}
     {hasBundle(base.category, base.subcategory, base.name) && <>{field('bundle_length', `१ बंडल = किती ${base.unit}`, 'number')}{field('bundle_price', 'दर प्रति बंडल', 'number')}</>}
     <input name="stock" type="number" step="0.01" min="0" placeholder={v ? 'नवीन आवक' : 'साठा'} />
   </Form><button type="button" className="ghost" onClick={close}>रद्द करा</button></>
+}
+
+// pick a model from the product sheet and the pump specifications fill themselves in
+function PumpModel({ cat, sub, name, inputs }) {
+  if (cat !== 'पंप व मोटार') return null
+  const fill = e => {
+    const f = e.target.form.elements, model = e.target.value, pump = name || f.name?.value || ''
+    if (!model) return
+    const set = (field, value) => { if (f[field] && value) f[field].value = value }
+    f.hp.value = model.match(/([\d.]+)\s*HP/i)?.[1] || ''
+    f.stage.value = model.match(/(\d+)\s*Stage/i)?.[1] || ''
+    set('grade', /single phase/i.test(pump) ? 'सिंगल फेज' : /three phase/i.test(pump) ? 'थ्री फेज' : '')
+    set('size', pump.match(/\bV\d\b/i)?.[0])
+  }
+  return <>
+    <select key={sub} onChange={fill} aria-label="पंप मॉडेल"><option value="">मॉडेल निवडा (HP / स्टेज)</option>
+      {(sheet[cat]?.[sub]?.sizes || []).map(m => <option key={m} value={m}>{m.replace('Stage', 'स्टेज')}</option>)}</select>
+    {inputs && <><input name="hp" placeholder="HP" /><input name="stage" placeholder="स्टेज" /><input name="grade" placeholder="फेज (सिंगल / थ्री)" /></>}
+  </>
 }
 
 function Items({ items, reload }) {
@@ -172,6 +191,7 @@ function Items({ items, reload }) {
         <input name="size" list="sizes" placeholder="साईज (उदा. २५ मिमी / १ इंच)" defaultValue={edit?.size} />
         <datalist id="sizes">{(sheet[cat]?.[sub]?.sizes || []).map(x => <option key={x} value={x} />)}</datalist>
         <input name="length" placeholder="लांबी (उदा. १० फूट)" defaultValue={edit?.length} />
+        <PumpModel cat={cat} sub={sub} />
         <input name="company" placeholder="कंपनीचे नाव" defaultValue={edit?.company} />
         <input name="grade" placeholder="क्वालिटी / गेज (पाईपसाठी)" defaultValue={edit?.grade} />
         {cat === 'पंप व मोटार' && <><input name="hp" list="hps" placeholder="HP" defaultValue={edit?.hp} />
@@ -312,6 +332,7 @@ function QuickAdd({ items, reload }) {
     })}>
       <select name="category" value={cat} required onChange={e => { setCat(e.target.value); setSub('') }}><option value="">प्रकार निवडा</option>{Object.keys(CATALOG).map(c => <option key={c}>{c}</option>)}</select>
       <select key={'sub-' + cat} name="subcategory" required onChange={ev => setSub(ev.target.value)}><option value="">उपप्रकार निवडा</option>{CATALOG[cat]?.map(c => <option key={c}>{c}</option>)}</select>
+      <PumpModel cat={cat} sub={sub} inputs />
       <input name="size" placeholder="साईज (उदा. १ इंच)" />
       <input name="name" placeholder="साहित्याचे नाव" required /><Mic />
       <select name="unit" key={'unit-' + cat + sub} defaultValue={unitFor(cat, sub)}>{(cat === 'पाईप' ? ['फूट', 'मीटर'] : ['नग', 'मीटर', 'फूट', 'सेट', 'रोल', 'बंडल', 'किलो']).map(c => <option key={c}>{c}</option>)}</select>
@@ -436,7 +457,7 @@ function DeleteBill({ id, onDeleted }) {
   if (!ask) return <div className="row noprint"><button className="danger" onClick={() => setAsk(true)}>बिल काढा</button></div>
   return <div className="card noprint">{msg}<b>बिल क्र. {num(id)} कायमचे काढायचे? साहित्य साठ्यात परत जमा होईल.</b>
     <Form busy={busy} label={busy ? 'काढत आहे…' : 'खात्री करून काढा'} onSave={v => run(async () => { await api(`/bills/${id}/delete`, { password: v.password }); await onDeleted() })}>
-      <input name="password" type="password" autoComplete="current-password" placeholder="अॅडमिन पासवर्ड" required autoFocus /></Form>
+      <input name="password" type="password" autoComplete="current-password" placeholder="प्रशासकाचा पासवर्ड" required autoFocus /></Form>
     <button className="ghost" disabled={busy} onClick={() => setAsk(false)}>रद्द करा</button></div>
 }
 
