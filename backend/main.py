@@ -91,10 +91,14 @@ def get_bill(id: int): return sb.table("bills").select("*, customers(*), bill_it
 @app.get("/customers/{id}/bills", **api)
 def history(id: int): return sb.table("bills").select("*").eq("customer_id", id).order("id", desc=True).execute().data
 @app.post("/payments", **api)
-def pay(x: Payment): return sb.table("payments").insert(x.model_dump()).execute().data
+def pay(x: Payment):
+    balance = float(sb.table("customer_balances").select("balance").eq("id", x.customer_id).single().execute().data["balance"])
+    if x.amount > balance + 0.001:
+        raise HTTPException(400, "उधारीपेक्षा जास्त रक्कम जमा करता येणार नाही")
+    return sb.table("payments").insert(x.model_dump()).execute().data
 
 @app.put("/customers/{id}", **api)
-def edit_customer(id: int, x: Customer): return sb.table("customers").update(x.model_dump()).eq("id", id).execute().data
+def edit_customer(id: int, x: Customer): return sb.table("customers").update(x.model_dump(exclude_unset=True)).eq("id", id).execute().data
 
 @app.delete("/customers/{id}", **api)
 def delete_customer(id: int):

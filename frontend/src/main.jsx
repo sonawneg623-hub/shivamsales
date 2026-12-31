@@ -272,19 +272,20 @@ function Customers({ customers, reload, open }) {
     <section className="card"><h2>{edit ? 'ग्राहक बदला' : 'नवीन ग्राहक'}</h2>
       <Form key={edit?.id ?? 'new'} busy={busy} label={edit ? 'जतन करा' : 'ग्राहक जोडा'} onSave={save}>
         <input name="name" placeholder="ग्राहकाचे नाव" defaultValue={edit?.name} required /><Mic />
-        <input name="mobile" placeholder="मोबाईल" defaultValue={edit?.mobile ?? ''} /><Mic field="mobile" digits />
-        <input name="village" placeholder="गाव" defaultValue={edit?.village ?? ''} /><Mic field="village" />
+        <input name="mobile" required inputMode="numeric" pattern="[0-9]{10}" title="१० अंकी मोबाईल नंबर भरा" placeholder="मोबाईल नंबर" defaultValue={edit?.mobile ?? ''} /><Mic field="mobile" digits />
       </Form>{edit && <button className="ghost" onClick={() => setEdit(null)}>रद्द करा</button>}</section>
     <input className="search" placeholder="ग्राहक शोधा" value={q} onChange={e => setQ(e.target.value)} />
-    {customers.filter(c => `${c.name} ${c.village} ${c.mobile}`.toLowerCase().includes(q.toLowerCase())).map(c => <div className="card" key={c.id}>
-      <div className="item"><div><b>{c.name}</b><br /><small>{c.village} {c.mobile}</small></div><b className="due">{rs(c.balance)}</b>
+    {customers.filter(c => `${c.name} ${c.mobile}`.toLowerCase().includes(q.toLowerCase())).map(c => <div className="card" key={c.id}>
+      <div className="item"><div><b>{c.name}</b><br /><small>{c.mobile}</small></div><b className="due">{rs(c.balance)}</b>
         <div className="actions"><button className="ghost" onClick={() => show(c)}>खाते</button>
           <button className="ghost" onClick={() => { setEdit(c); scrollTo(0, 0) }}>बदला</button>
           <button className="danger" disabled={busy} onClick={() => confirm(c.name + ' काढायचे?') && run(async () => { await api('/customers/' + c.id, null, 'DELETE'); setEdit(null); await reload() })}>काढा</button></div></div>
       {c.balance > 0 && <div className="row"><WaButton mobile={c.mobile} label="उधारीचा संदेश पाठवा"
         text={`नमस्कार ${c.name},\nशिवम सेल्स अँड सर्व्हिसेस कडून: आपली ${rs(c.balance)} उधारी बाकी आहे. कृपया सोयीनुसार लवकर जमा करावी.\nधन्यवाद 🙏`} /></div>}
       {sel === c.id && <>
-        <Form busy={busy} label="रक्कम जमा करा" onSave={(v, f) => run(async () => { await api('/payments', { customer_id: c.id, amount: +v.amount }); f.reset(); setPays(await api(`/customers/${c.id}/payments`)); await reload() })}>
+        <Form busy={busy} label="रक्कम जमा करा" onSave={(v, f) => run(async () => {
+          if (+v.amount > +c.balance) return alert(`उधारीपेक्षा जास्त रक्कम जमा करता येणार नाही.\nबाकी उधारी: ${rs(Math.max(0, c.balance))}`)
+          await api('/payments', { customer_id: c.id, amount: +v.amount }); f.reset(); setPays(await api(`/customers/${c.id}/payments`)); await reload() })}>
           <input name="amount" type="number" step="0.01" min="0.01" placeholder="जमा रक्कम" required /></Form>
         <h2>जमा रक्कम इतिहास</h2>
         {!pays.length && <p>अजून रक्कम जमा नाही.</p>}
@@ -342,7 +343,7 @@ function NewBill({ items, customers, reload, open }) {
   const total = r2(taxable - (badOff ? 0 : off) + 2 * half)
   return <>{msg}
     <div className="row"><select value={cust} onChange={e => setCust(e.target.value)}><option value="">ग्राहक निवडा</option>
-      {customers.map(c => <option key={c.id} value={c.id}>{c.name} {c.village}</option>)}</select></div>
+      {customers.map(c => <option key={c.id} value={c.id}>{c.name} {c.mobile}</option>)}</select></div>
     <QuickAdd items={items} reload={reload} />
     {bar}
     <Form busy={busy} label="बिलात जोडा" onSave={(v, f) => run(async () => {
@@ -436,7 +437,7 @@ const BillView = ({ b, close }) => <>
     <p className="c">संभाजीनगर रोड, मुकींदपूर (नेवासा फाटा) ता. नेवासा, जि. अहिल्यानगर</p>
     <p className="c goods">पारस पी.व्ही.सी. पाईप, जी.आय. पाईप, आर.सी.सी. पाईप, क्रॉम्प्टन सबमर्शिबल पंप, मोनोब्लॉक, ओपनवेल, मोटार, स्लुस वॉल, जनरेटर, सोना ठिबक सिंचन व सर्व प्रकारचे मशिनरीचे ठोक व किरकोळ विक्रेते</p>
     <div className="bill-top"><span>बिल क्र. <b>{num(b.id)}</b></span><span>दिनांक : {date(b.created_at)}</span></div>
-    <p>श्री. {b.customers.name} {b.customers.village} {b.customers.mobile && '| मो. ' + b.customers.mobile}</p>
+    <p>श्री. {b.customers.name} {b.customers.mobile && '| मो. ' + b.customers.mobile}</p>
     <table><thead><tr><th>अ.नं.</th><th>मालाचा तपशील</th><th>HSN</th><th>GST%</th><th>नग</th><th>दर</th><th>रक्कम</th></tr></thead>
       <tbody>{b.bill_items.map((l, n) => <tr key={l.id}><td>{num(n + 1)}</td><td>{l.name}</td><td>{l.hsn}</td><td>{num(l.gst)}</td><td>{num(l.qty)} {l.unit}</td><td>{rs(l.price)}</td><td>{rs(l.price * l.qty)}</td></tr>)}</tbody>
       <tfoot>{[['साहित्य रक्कम', b.total - b.sgst - b.cgst + +b.discount], ['सूट', b.discount], ['करपात्र रक्कम', b.total - b.sgst - b.cgst], ['S.GST', b.sgst], ['C.GST', b.cgst], ['एकूण', b.total], ['जमा', b.paid], ['बाकी', b.total - b.paid]].map(([k, v]) => <tr key={k}><th colSpan="6">{k}</th><th>{rs(v)}</th></tr>)}</tfoot></table>
